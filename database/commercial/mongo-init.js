@@ -111,6 +111,11 @@ db.mensajes.createIndex(
 
 // ----------------------------
 // Colección: logs_actividad (time-series)
+// MongoDB no acepta validadores ($jsonSchema) en colecciones de serie
+// temporal: con validador, createCollection falla y el script se detiene
+// antes de crear estadisticas_agregadas y eventos_sincronizacion.
+// Los campos obligatorios (timestamp, metadata.id_usuario, metadata.modulo
+// y accion) los valida el servicio que escriba en esta colección.
 // ----------------------------
 ensureCollection("logs_actividad", {
   timeseries: {
@@ -118,26 +123,7 @@ ensureCollection("logs_actividad", {
     metaField: "metadata",
     granularity: "hours"
   },
-  expireAfterSeconds: 31536000,   // 365 días
-  validator: {
-    $jsonSchema: {
-      bsonType: "object",
-      required: ["timestamp", "metadata", "accion"],
-      properties: {
-        timestamp: { bsonType: "date" },
-        metadata: {
-          bsonType: "object",
-          properties: {
-            id_usuario: { bsonType: ["long", "int"] },
-            modulo: { bsonType: "string" }
-          }
-        },
-        accion: { bsonType: "string" },
-        actor: { bsonType: "string" },
-        correlacion_id: { bsonType: "string" }
-      }
-    }
-  }
+  expireAfterSeconds: 31536000   // 365 días
 });
 db.logs_actividad.createIndex(
   { "metadata.id_usuario": 1, timestamp: -1 },
