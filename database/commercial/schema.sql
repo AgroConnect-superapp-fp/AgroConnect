@@ -62,7 +62,8 @@ CREATE TABLE usuarios (
   CONSTRAINT chk_consentimiento CHECK (consentimiento_datos = TRUE)
 );
 
-CREATE INDEX idx_usuarios_email ON usuarios(email);
+-- H11: no se crea un índice aparte para email; la restricción UNIQUE ya crea
+-- usuarios_email_key y un segundo índice solo encarecía cada escritura.
 CREATE INDEX idx_usuarios_geo   ON usuarios(latitud, longitud);
 
 -- ----------------------------
