@@ -1,0 +1,142 @@
+# -----------------------------------------------------------------------------
+# AgroConnect — ambiente de staging (misma configuración de producción en Docker)
+#
+# Sigue el plan de migración de Supabase a Docker: PostgreSQL con TLS
+# obligatorio, MongoDB con TLS y usuario, respaldos diarios con 30 días de
+# retención y Adminer publicado solo en loopback (en un servidor se usa por
+# túnel SSH, nunca expuesto a internet).
+#
+#   bash docker/staging/generar-certificados.sh        # una vez
+#   cp .env.staging.example .env.staging               # y cambiar las contraseñas
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d
+# -----------------------------------------------------------------------------
+name: agroconnect-staging
+
+services:
+  staging-db:
+    image: postgis/postgis:16-3.4
+    container_name: agroconnect-staging-db
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/opt/agroconnect/preparar-tls.sh"]
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/certs/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/certs/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+      - -c
+      - hba_file=/var/lib/postgresql/conf/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agroconnect}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env.staging}
+      POSTGRES_DB: ${POSTGRES_DB:-agroconnect}
+      TZ: Etc/UTC
+    volumes:
+      - agroconnect_staging_pgdata:/var/lib/postgresql/data
+      - ./docker/staging/certs:/certs:ro
+      - ./docker/staging/pg_hba.conf:/opt/agroconnect/pg_hba.conf:ro
+      - ./docker/staging/preparar-tls.sh:/opt/agroconnect/preparar-tls.sh:ro
+    ports:
+      - "127.0.0.1:5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agroconnect} -d ${POSTGRES_DB:-agroconnect}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  staging-mongo:
+    image: mongo:8.2
+    container_name: agroconnect-staging-mongo
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/opt/agroconnect/preparar-tls-mongo.sh"]
+    command:
+      - mongod
+      - --bind_ip_all
+      - --tlsMode
+      - requireTLS
+      - --tlsCertificateKeyFile
+      - /etc/mongo-tls/server.pem
+      - --tlsCAFile
+      - /etc/mongo-tls/ca.crt
+      - --tlsAllowConnectionsWithoutCertificates
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USUARIO:-agroconnect}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Defina MONGO_PASSWORD en .env.staging}
+      TZ: Etc/UTC
+    volumes:
+      - agroconnect_staging_mongodata:/data/db
+      - ./docker/staging/certs:/certs:ro
+      - ./docker/staging/preparar-tls-mongo.sh:/opt/agroconnect/preparar-tls-mongo.sh:ro
+    ports:
+      - "127.0.0.1:27019:27017"
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --tls --tlsCAFile /etc/mongo-tls/ca.crt --eval 'db.runCommand({ ping: 1 }).ok' | grep -q 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  staging-adminer:
+    image: adminer:5
+    container_name: agroconnect-staging-adminer
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: staging-db
+    ports:
+      - "127.0.0.1:8085:8080"
+    depends_on:
+      staging-db:
+        condition: service_healthy
+
+  staging-respaldo-pg:
+    image: postgis/postgis:16-3.4
+    container_name: agroconnect-staging-respaldo-pg
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/agroconnect/respaldo-postgres.sh"]
+    environment:
+      PGHOST: staging-db
+      PGUSER: ${POSTGRES_USER:-agroconnect}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-agroconnect}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /certs/ca.crt
+      INTERVALO_SEGUNDOS: ${RESPALDO_INTERVALO_SEGUNDOS:-86400}
+      RETENCION_DIAS: ${RESPALDO_RETENCION_DIAS:-30}
+    volumes:
+      - agroconnect_staging_respaldos:/respaldos
+      - ./docker/staging/respaldo-postgres.sh:/opt/agroconnect/respaldo-postgres.sh:ro
+      - ./docker/staging/certs/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      staging-db:
+        condition: service_healthy
+
+  staging-respaldo-mongo:
+    image: mongo:8.2
+    container_name: agroconnect-staging-respaldo-mongo
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/agroconnect/respaldo-mongo.sh"]
+    environment:
+      MONGO_URI: mongodb://${MONGO_USUARIO:-agroconnect}:${MONGO_PASSWORD}@staging-mongo:27017/?authSource=admin&tls=true&tlsCAFile=/certs/ca.crt
+      MONGO_BASE: ${MONGO_BASE:-agroconnect_nosql}
+      INTERVALO_SEGUNDOS: ${RESPALDO_INTERVALO_SEGUNDOS:-86400}
+      RETENCION_DIAS: ${RESPALDO_RETENCION_DIAS:-30}
+    volumes:
+      - agroconnect_staging_respaldos:/respaldos
+      - ./docker/staging/respaldo-mongo.sh:/opt/agroconnect/respaldo-mongo.sh:ro
+      - ./docker/staging/certs/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      staging-mongo:
+        condition: service_healthy
+
+volumes:
+  agroconnect_staging_pgdata:
+    name: agroconnect_staging_pgdata
+  agroconnect_staging_mongodata:
+    name: agroconnect_staging_mongodata
+  agroconnect_staging_respaldos:
+    name: agroconnect_staging_respaldos
