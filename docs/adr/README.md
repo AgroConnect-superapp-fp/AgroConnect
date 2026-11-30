@@ -36,7 +36,7 @@ Hay dos series de ADR:
 | [ADR-025](0025-tipos-openapi-sin-cliente-runtime.md)   | Tipos OpenAPI generados como guard de contrato, sin cliente HTTP runtime           | Aceptada — implementada            |
 | [ADR-026](0026-alcance-datos-mvp-vs-modelo-objetivo.md) | Alcance de datos: MVP implementado vs modelo comercial objetivo | Sustituida por ADR-029 |
 | [ADR-027](0027-control-acceso-datos-rls-mvp.md) | Control de acceso a datos: API autoritativa y RLS objetivo | Aceptada para el MVP |
-| [ADR-028](0028-rpo-rto-respaldo-restauracion.md) | RPO, RTO y restauración de datos | Aceptada provisionalmente |
+| [ADR-028](0028-rpo-rto-respaldo-restauracion.md) | RPO, RTO y restauración de datos | Aceptada — validada con simulacro |
 | [ADR-029](0029-ruta-b-modelo-comercial-completo.md) | Ruta B: implementación del modelo comercial completo | Aceptada — en ejecución |
 | [ADR-030](0030-fuente-unica-sincronizacion-y-ambiente-objetivo.md) | Fuente única de datos derivados, sincronización por entidad y ambiente objetivo en Docker | Aceptada |
 
