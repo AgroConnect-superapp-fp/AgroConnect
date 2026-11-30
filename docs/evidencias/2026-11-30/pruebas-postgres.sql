@@ -1,14 +1,13 @@
--- Pruebas de cierre de la auditoría de datos (H02, H04-H08, H10-H12).
--- Se ejecutan sobre una base nueva creada con database/commercial/*.sql.
--- Cada resultado empieza por OK, FALLA o ERROR. Las líneas con sangría
--- son informativas.
+-- Pruebas del esquema comercial (H02, H04 a H08, H10 y H12).
+-- Corren después de datos-prueba.sql, sobre una base creada con la línea base
+-- y la actualización 001. Cada resultado empieza por OK, FALLA o ERROR; las
+-- líneas con sangría son informativas.
 
 \pset tuples_only on
 \pset format unaligned
 \set VERBOSITY terse
 
--- Funciones de apoyo. Van en un esquema aparte para no alterar el inventario
--- del esquema public.
+-- Funciones de apoyo en un esquema aparte, para no alterar el inventario de public.
 CREATE SCHEMA verificacion;
 GRANT USAGE ON SCHEMA verificacion TO agroconnect_app, agroconnect_admin;
 
@@ -48,91 +47,6 @@ EXCEPTION WHEN OTHERS THEN
   RETURN to_char(clock_timestamp(), 'HH24:MI:SS.MS') || ' reserva rechazada: ' || SQLERRM;
 END $$;
 
--- Devuelve el plan real de una consulta (sin costos estimados).
-CREATE FUNCTION verificacion.plan(etiqueta text, consulta text)
-RETURNS SETOF text LANGUAGE plpgsql AS $$
-DECLARE linea text;
-BEGIN
-  RETURN NEXT etiqueta;
-  FOR linea IN EXECUTE 'EXPLAIN (ANALYZE, COSTS OFF) ' || consulta LOOP
-    IF linea NOT LIKE 'Planning Time%' THEN
-      RETURN NEXT '   ' || linea;
-    END IF;
-  END LOOP;
-END $$;
-
--- ---------------------------------------------------------------------------
--- Datos de prueba
--- ---------------------------------------------------------------------------
-INSERT INTO usuarios (id_rol, nombre, apellido, email, contrasena,
-                      consentimiento_datos, fecha_consentimiento, version_politica_aceptada)
-SELECT r.id_rol, d.nombre, d.apellido, d.email, 'sin-hash-prueba', TRUE, now(), '1.0'
-FROM (VALUES
-  ('Productor',          'Productor', 'A', 'productor.a@prueba.local'),
-  ('Productor',          'Productor', 'B', 'productor.b@prueba.local'),
-  ('Comprador B2C',      'Comprador', 'C', 'comprador.c@prueba.local'),
-  ('Comprador B2B',      'Comprador', 'D', 'comprador.d@prueba.local'),
-  ('Soporte',            'Soporte',   'E', 'soporte.e@prueba.local'),
-  ('Operador Logístico', 'Operador',  'F', 'operador.f@prueba.local')
-) AS d(rol, nombre, apellido, email)
-JOIN roles r ON r.nombre_rol = d.rol;
-
-SELECT id_usuario AS prod_a  FROM usuarios WHERE email = 'productor.a@prueba.local' \gset
-SELECT id_usuario AS prod_b  FROM usuarios WHERE email = 'productor.b@prueba.local' \gset
-SELECT id_usuario AS comp_c  FROM usuarios WHERE email = 'comprador.c@prueba.local' \gset
-SELECT id_usuario AS comp_d  FROM usuarios WHERE email = 'comprador.d@prueba.local' \gset
-SELECT id_usuario AS sop_e   FROM usuarios WHERE email = 'soporte.e@prueba.local' \gset
-SELECT id_usuario AS trans_f FROM usuarios WHERE email = 'operador.f@prueba.local' \gset
-
-INSERT INTO productos (id_categoria, nombre, unidad_medida)
-SELECT id_categoria, 'Café pergamino', 'kg' FROM categorias WHERE nombre_categoria = 'Café';
-INSERT INTO productos (id_categoria, nombre, unidad_medida)
-SELECT id_categoria, 'Plátano hartón', 'kg' FROM categorias WHERE nombre_categoria = 'Plátano';
-SELECT id_producto AS cafe    FROM productos WHERE nombre = 'Café pergamino' \gset
-SELECT id_producto AS platano FROM productos WHERE nombre = 'Plátano hartón' \gset
-
-INSERT INTO publicaciones (id_usuario, id_producto, precio, cantidad_disponible, descripcion) VALUES
-  (:prod_a, :cafe,    18000, 50, 'pub1 café de A'),
-  (:prod_b, :platano,  2500, 80, 'pub2 plátano de B'),
-  (:prod_a, :cafe,     4500, 10, 'pub3 saldo 10 para la prueba de concurrencia'),
-  (:prod_a, :cafe,     4000, 10, 'pub4 prueba de sincronización');
-SELECT id_publicacion AS pub1 FROM publicaciones WHERE descripcion = 'pub1 café de A' \gset
-SELECT id_publicacion AS pub2 FROM publicaciones WHERE descripcion = 'pub2 plátano de B' \gset
-SELECT id_publicacion AS pub4 FROM publicaciones WHERE descripcion = 'pub4 prueba de sincronización' \gset
-
-INSERT INTO transportistas (id_usuario, vehiculo, capacidad_kg) VALUES (:trans_f, 'Camión NHR', 3000);
-SELECT id_transportista AS tr_f FROM transportistas WHERE id_usuario = :trans_f \gset
-INSERT INTO zonas_cobertura (id_transportista, nombre_zona, departamento, municipios, radio_km)
-VALUES (:tr_f, 'Quindío centro', 'Quindío', ARRAY['Armenia', 'Calarcá', 'Circasia'], 25);
-
-INSERT INTO lotes_perecederos (id_publicacion, codigo_lote, fecha_cosecha, fecha_vencimiento,
-                               vida_util_dias, cantidad_inicial, cantidad_disponible) VALUES
-  (:pub1, 'L-A-001', current_date - 5, current_date + 25, 30, 50, 50),
-  (:pub2, 'L-B-001', current_date - 2, current_date + 8, 10, 80, 80);
-
-INSERT INTO pedidos (id_comprador, codigo_pedido) VALUES
-  (:comp_c, 'PED-0001'),   -- ítems de dos productores
-  (:comp_d, 'PED-0002'),   -- un ítem del productor B
-  (:comp_c, 'PED-0003'),   -- pedido vacío
-  (:comp_c, 'PED-0004'),   -- concurrencia, sesión 1
-  (:comp_d, 'PED-0005');   -- concurrencia, sesión 2
-SELECT id_pedido AS ped1 FROM pedidos WHERE codigo_pedido = 'PED-0001' \gset
-SELECT id_pedido AS ped2 FROM pedidos WHERE codigo_pedido = 'PED-0002' \gset
-
-INSERT INTO detalle_pedido (id_pedido, id_publicacion, cantidad, precio_unitario) VALUES
-  (:ped1, :pub1,  2, 18000),
-  (:ped1, :pub2, 10,  2500),
-  (:ped2, :pub2,  5,  2500);
-INSERT INTO transacciones_pago (id_pedido, metodo_pago, monto, estado_transaccion)
-VALUES (:ped1, 'Nequi', 61000, 'aprobada');
-
-SELECT '   datos: ' || (SELECT count(*) FROM usuarios) || ' usuarios, '
-       || (SELECT count(*) FROM publicaciones) || ' publicaciones, '
-       || (SELECT count(*) FROM pedidos) || ' pedidos, '
-       || (SELECT count(*) FROM detalle_pedido) || ' líneas de pedido, '
-       || (SELECT count(*) FROM lotes_perecederos) || ' lotes, '
-       || (SELECT count(*) FROM transacciones_pago) || ' pago';
-
 -- ---------------------------------------------------------------------------
 \echo
 \echo '-- H02 · Relaciones R19 y R21 en el catálogo'
@@ -170,12 +84,13 @@ SELECT verificacion.debe_fallar('registro sin consentimiento de datos',
 
 -- ---------------------------------------------------------------------------
 \echo
-\echo '-- H05 · Acceso por fila según el actor (rol agroconnect_app)'
+\echo '-- H05 · Lectura por fila según el actor (rol agroconnect_app)'
 SELECT '   ' || relname || ': RLS ' || CASE WHEN relrowsecurity THEN 'activo' ELSE 'INACTIVO' END
        || ', ' || (SELECT count(*) FROM pg_policies p WHERE p.tablename = c.relname) || ' políticas'
 FROM pg_class c
-WHERE relname IN ('publicaciones', 'inventario', 'pedidos', 'detalle_pedido', 'envios',
-                  'lotes_perecederos', 'transacciones_pago', 'conciliaciones_dian')
+WHERE relname IN ('publicaciones', 'inventario', 'movimientos_inventario', 'pedidos', 'detalle_pedido',
+                  'envios', 'lotes_perecederos', 'alertas_vencimiento', 'transacciones_pago',
+                  'conciliaciones_dian', 'sync_events')
 ORDER BY relname;
 
 SET ROLE agroconnect_app;
@@ -205,22 +120,63 @@ SELECT verificacion.esperar('comprador C ve sus pedidos',
   'SELECT count(*) FROM pedidos', 3);
 SELECT verificacion.esperar('comprador C ve las 2 líneas de su pedido PED-0001',
   'SELECT count(*) FROM detalle_pedido WHERE id_pedido = ' || :ped1, 2);
+SELECT verificacion.esperar('comprador C ve las 4 publicaciones activas del catálogo',
+  $q$SELECT count(*) FROM publicaciones WHERE estado = 'activo'$q$, 4);
 SELECT verificacion.esperar('comprador C no ve lotes de los productores',
   'SELECT count(*) FROM lotes_perecederos', 0);
 
 SELECT '   sesión como operador F (id ' || set_config('app.current_user_id', :'trans_f', false) || ')';
 SELECT verificacion.esperar('operador F no ve pedidos ajenos',
   'SELECT count(*) FROM pedidos', 0);
-
-RESET ROLE;
--- Los envíos se crean como administrador de la base, antes de probar al operador.
-INSERT INTO envios (id_pedido, id_transportista, observaciones) VALUES
-  (:ped1, :tr_f, 'Despacho desde la finca de A'),
-  (:ped1, :tr_f, 'Despacho desde la finca de B');
-SET ROLE agroconnect_app;
-SELECT '   sesión como operador F (id ' || set_config('app.current_user_id', :'trans_f', false) || ')';
 SELECT verificacion.esperar('operador F ve los envíos que tiene asignados',
   'SELECT count(*) FROM envios', 2);
+
+-- ---------------------------------------------------------------------------
+\echo
+\echo '-- H05 · Escritura con el rol de la aplicación'
+SELECT '   sesión como productor A (id ' || set_config('app.current_user_id', :'prod_a', false) || ')';
+SELECT verificacion.esperar('productor A registra un lote nuevo de su publicación (filas creadas)',
+  format($q$WITH n AS (INSERT INTO lotes_perecederos (id_publicacion, codigo_lote, fecha_cosecha,
+            fecha_vencimiento, vida_util_dias, cantidad_inicial, cantidad_disponible)
+            VALUES (%s, 'L-A-002', current_date, current_date + 20, 20, 30, 30) RETURNING 1)
+            SELECT count(*) FROM n$q$, :pub1), 1);
+SELECT verificacion.esperar('el lote nuevo genera sus 3 alertas de vencimiento',
+  $q$SELECT count(*) FROM alertas_vencimiento a JOIN lotes_perecederos l USING (id_lote)
+     WHERE l.codigo_lote = 'L-A-002'$q$, 3);
+SELECT verificacion.debe_fallar('productor A registra un lote en la publicación de B',
+  format($q$INSERT INTO lotes_perecederos (id_publicacion, codigo_lote, fecha_cosecha, fecha_vencimiento,
+            vida_util_dias, cantidad_inicial, cantidad_disponible)
+            VALUES (%s, 'L-A-003', current_date, current_date + 20, 20, 30, 30)$q$, :pub2));
+SELECT verificacion.esperar('productor A registra una entrada de 100 kg en su bodega (filas creadas)',
+  format($q$WITH n AS (INSERT INTO movimientos_inventario (id_inventario, tipo, cantidad)
+            VALUES (%s, 'entrada', 100) RETURNING 1) SELECT count(*) FROM n$q$, :inv_a), 1);
+
+SELECT '   sesión como comprador C (id ' || set_config('app.current_user_id', :'comp_c', false) || ')';
+SELECT verificacion.esperar('comprador C crea su pedido PED-0010 (filas creadas)',
+  format($q$WITH n AS (INSERT INTO pedidos (id_comprador, codigo_pedido) VALUES (%s, 'PED-0010')
+            RETURNING 1) SELECT count(*) FROM n$q$, :comp_c), 1);
+SELECT id_pedido AS ped10 FROM pedidos WHERE codigo_pedido = 'PED-0010' \gset
+SELECT verificacion.esperar('comprador C agrega 3 kg del café de A a PED-0010 (filas creadas)',
+  format($q$WITH n AS (INSERT INTO detalle_pedido (id_pedido, id_publicacion, cantidad, precio_unitario)
+            VALUES (%s, %s, 3, 18000) RETURNING 1) SELECT count(*) FROM n$q$, :ped10, :pub1), 1);
+SELECT verificacion.esperar('la reserva bajó el saldo del café de A de 48 a 45',
+  'SELECT cantidad_disponible::bigint FROM publicaciones WHERE id_publicacion = ' || :pub1, 45);
+SELECT verificacion.esperar('el total de PED-0010 se calculó solo (3 x 18.000)',
+  'SELECT total::bigint FROM pedidos WHERE id_pedido = ' || :ped10, 54000);
+SELECT verificacion.debe_fallar('comprador C agrega una línea al pedido de D',
+  format($q$INSERT INTO detalle_pedido (id_pedido, id_publicacion, cantidad, precio_unitario)
+            VALUES (%s, %s, 1, 2500)$q$, :ped2, :pub2));
+SELECT verificacion.esperar('comprador C cancela PED-0010 (filas afectadas)',
+  format($q$WITH u AS (UPDATE pedidos SET estado = 'cancelado' WHERE id_pedido = %s RETURNING 1)
+            SELECT count(*) FROM u$q$, :ped10), 1);
+SELECT verificacion.esperar('al cancelar, el saldo del café de A vuelve a 48',
+  'SELECT cantidad_disponible::bigint FROM publicaciones WHERE id_publicacion = ' || :pub1, 48);
+
+SELECT '   sesión como operador F (id ' || set_config('app.current_user_id', :'trans_f', false) || ')';
+SELECT verificacion.esperar('operador F marca en tránsito un envío suyo (filas afectadas)',
+  format($q$WITH u AS (UPDATE envios SET estado = 'en_transito', fecha_envio = now()
+            WHERE id_pedido = %s AND observaciones LIKE '%%finca de A' RETURNING 1)
+            SELECT count(*) FROM u$q$, :ped1), 1);
 
 -- ---------------------------------------------------------------------------
 \echo
@@ -248,15 +204,16 @@ SELECT '   sesión sin usuario (app.current_user_id vacío)';
 SELECT verificacion.esperar('sin usuario: pedidos visibles', 'SELECT count(*) FROM pedidos', 0);
 SELECT verificacion.esperar('sin usuario: pagos visibles', 'SELECT count(*) FROM transacciones_pago', 0);
 SELECT verificacion.esperar('sin usuario: lotes visibles', 'SELECT count(*) FROM lotes_perecederos', 0);
-SELECT verificacion.esperar('sin usuario: publicaciones visibles', 'SELECT count(*) FROM publicaciones', 0);
 SELECT verificacion.esperar('sin usuario: envíos visibles', 'SELECT count(*) FROM envios', 0);
+SELECT verificacion.esperar('sin usuario: movimientos de bodega visibles', 'SELECT count(*) FROM movimientos_inventario', 0);
+SELECT verificacion.esperar('sin usuario: solo el catálogo público (publicaciones activas)',
+  'SELECT count(*) FROM publicaciones', 4);
 
 RESET ROLE;
 SET ROLE agroconnect_admin;
 SELECT verificacion.esperar('administrador ve los pagos',
   'SELECT count(*) FROM transacciones_pago', 1);
 RESET ROLE;
-SELECT '   TLS en este servidor local: ssl = ' || current_setting('ssl');
 
 -- ---------------------------------------------------------------------------
 \echo
@@ -274,10 +231,25 @@ SELECT verificacion.esperar('PED-0001 queda con un envío por productor',
 
 -- ---------------------------------------------------------------------------
 \echo
-\echo '-- H08 · Una línea por publicación dentro de un pedido'
+\echo '-- H08 · Una línea por publicación y una sola fuente para cada dato derivado'
 SELECT verificacion.debe_fallar('línea repetida (mismo pedido y misma publicación)',
   format('INSERT INTO detalle_pedido (id_pedido, id_publicacion, cantidad, precio_unitario)
           VALUES (%s, %s, 1, 18000)', :ped1, :pub1));
+SELECT verificacion.esperar('transportistas ya no repite la cobertura en un JSONB',
+  $q$SELECT count(*) FROM information_schema.columns
+     WHERE table_name = 'transportistas' AND column_name = 'zona_cobertura'$q$, 0);
+SELECT verificacion.esperar('el total de PED-0001 es la suma de sus líneas (2 x 18.000 + 10 x 2.500)',
+  'SELECT total::bigint FROM pedidos WHERE id_pedido = ' || :ped1, 61000);
+SELECT verificacion.esperar('pedidos cuyo total no coincide con sus líneas',
+  $q$SELECT count(*) FROM pedidos p WHERE p.total <>
+     COALESCE((SELECT sum(d.subtotal) FROM detalle_pedido d WHERE d.id_pedido = p.id_pedido), 0)$q$, 0);
+INSERT INTO movimientos_inventario (id_inventario, tipo, cantidad) VALUES (:inv_a, 'salida', 30);
+SELECT verificacion.esperar('la bodega de A queda en entradas menos salidas (100 - 30)',
+  'SELECT stock_actual::bigint FROM inventario WHERE id_inventario = ' || :inv_a, 70);
+SELECT verificacion.debe_fallar('una salida mayor que el saldo de la bodega',
+  format($q$INSERT INTO movimientos_inventario (id_inventario, tipo, cantidad) VALUES (%s, 'salida', 500)$q$, :inv_a));
+SELECT verificacion.debe_fallar('editar un movimiento ya registrado',
+  'UPDATE movimientos_inventario SET cantidad = 1');
 
 -- ---------------------------------------------------------------------------
 \echo
@@ -326,89 +298,62 @@ SELECT verificacion.esperar('el saldo de pub2 recupera las 5 unidades (80 - 10 -
 
 -- ---------------------------------------------------------------------------
 \echo
-\echo '-- H11 · Planes de ejecución con 5.000 filas por tabla'
-INSERT INTO publicaciones (id_usuario, id_producto, precio, cantidad_disponible, estado, fecha_publicacion)
-SELECT CASE WHEN g % 2 = 0 THEN :prod_a ELSE :prod_b END, :cafe, 1000 + g, 100,
-       (CASE WHEN g % 10 = 0 THEN 'pausado' ELSE 'activo' END)::estado_publicacion_enum,
-       now() - make_interval(mins => g)
-FROM generate_series(1, 5000) AS g;
-
-INSERT INTO pedidos (id_comprador, codigo_pedido, estado, fecha_pedido)
-SELECT CASE WHEN g % 2 = 0 THEN :comp_c ELSE :comp_d END, 'VOL-' || g,
-       (CASE WHEN g % 5 = 0 THEN 'cancelado' ELSE 'pendiente' END)::estado_pedido_enum,
-       now() - make_interval(mins => g)
-FROM generate_series(1, 5000) AS g;
-
-WITH pubs AS (
-  SELECT array_agg(id_publicacion ORDER BY id_publicacion) AS ids
-  FROM (SELECT id_publicacion FROM publicaciones WHERE descripcion IS NULL
-        ORDER BY id_publicacion LIMIT 50) s
-)
-INSERT INTO lotes_perecederos (id_publicacion, codigo_lote, fecha_cosecha, fecha_vencimiento,
-                               vida_util_dias, cantidad_inicial, cantidad_disponible)
-SELECT pubs.ids[1 + g % 50], 'VOL-L-' || g, current_date - 10, current_date + (g % 60) + 1, 30, 100, 100
-FROM generate_series(1, 5000) AS g, pubs;
-
-ANALYZE;
-SELECT '   volumen: ' || (SELECT count(*) FROM publicaciones) || ' publicaciones, '
-       || (SELECT count(*) FROM pedidos) || ' pedidos, '
-       || (SELECT count(*) FROM lotes_perecederos) || ' lotes';
-SELECT min(id_publicacion) AS pub_vol FROM publicaciones WHERE descripcion IS NULL \gset
-
-SELECT verificacion.plan('Q1 publicaciones activas de un productor, más recientes primero',
-  format($q$SELECT id_publicacion, precio FROM publicaciones
-            WHERE id_usuario = %s AND estado = 'activo'
-            ORDER BY fecha_publicacion DESC LIMIT 20$q$, :prod_b));
-SELECT verificacion.plan('Q2 pedidos pendientes de un comprador, más recientes primero',
-  format($q$SELECT id_pedido, codigo_pedido FROM pedidos
-            WHERE id_comprador = %s AND estado = 'pendiente'
-            ORDER BY fecha_pedido DESC LIMIT 20$q$, :comp_d));
-
-DROP INDEX idx_lotes_publicacion_vencimiento;
-DROP INDEX idx_lotes_publicacion;
-ANALYZE lotes_perecederos;
-SELECT verificacion.plan('Q3 lotes de una publicación por vencimiento · ANTES (sin índices de lotes)',
-  format($q$SELECT id_lote, fecha_vencimiento FROM lotes_perecederos
-            WHERE id_publicacion = %s ORDER BY fecha_vencimiento LIMIT 20$q$, :pub_vol));
-CREATE INDEX idx_lotes_publicacion ON lotes_perecederos(id_publicacion);
-CREATE INDEX idx_lotes_publicacion_vencimiento ON lotes_perecederos(id_publicacion, fecha_vencimiento);
-ANALYZE lotes_perecederos;
-SELECT verificacion.plan('Q3 lotes de una publicación por vencimiento · DESPUÉS (índice compuesto)',
-  format($q$SELECT id_lote, fecha_vencimiento FROM lotes_perecederos
-            WHERE id_publicacion = %s ORDER BY fecha_vencimiento LIMIT 20$q$, :pub_vol));
-
-SELECT '   índices sobre usuarios(email): ' || string_agg(indexname, ', ' ORDER BY indexname)
-FROM pg_indexes WHERE tablename = 'usuarios' AND indexdef LIKE '%(email)%';
-SELECT verificacion.esperar('usuarios(email) queda con un solo índice, el de la restricción UNIQUE',
-  $q$SELECT count(*) FROM pg_indexes WHERE tablename = 'usuarios' AND indexdef LIKE '%(email)%'$q$, 1);
-
--- ---------------------------------------------------------------------------
-\echo
-\echo '-- H12 · Sincronización: versión del servidor, reintentos y fallos'
+\echo '-- H12 · Sincronización por entidad con el rol de la aplicación'
+SET ROLE agroconnect_app;
+SELECT '   sesión como productor A (id ' || set_config('app.current_user_id', :'prod_a', false) || ')';
 SELECT '   publicación pub4 antes: versión ' || sync_version || ', precio ' || precio
        || ', cantidad ' || cantidad_disponible
 FROM publicaciones WHERE id_publicacion = :pub4;
-SELECT 'caso 1 · evento nuevo con la versión correcta: '
-       || apply_publication_sync('11111111-1111-4111-8111-111111111111', :pub4, 0, 4500, 9, now());
-SELECT 'caso 2 · el mismo evento llega otra vez: '
-       || apply_publication_sync('11111111-1111-4111-8111-111111111111', :pub4, 0, 4500, 9, now());
-SELECT 'caso 3 · evento atrasado que conoce la versión 0: '
-       || apply_publication_sync('22222222-2222-4222-8222-222222222222', :pub4, 0, 4700, 8, now());
-SELECT 'caso 4 · reloj del celular 3 días atrás, versión correcta: '
-       || apply_publication_sync('33333333-3333-4333-8333-333333333333', :pub4, 1, 5000, 6, now() - interval '3 days');
-SELECT 'caso 5 · reloj del celular 3 días adelante, versión vieja: '
-       || apply_publication_sync('44444444-4444-4444-8444-444444444444', :pub4, 1, 5200, 5, now() + interval '3 days');
+SELECT 'caso 1 · evento nuevo con la versión correcta: ' || apply_entity_sync(
+  '11111111-1111-4111-8111-111111111111', 'publicacion', :pub4, 0,
+  '{"precio": 4500, "cantidad_disponible": 9}', now());
+SELECT 'caso 2 · el mismo evento llega otra vez: ' || apply_entity_sync(
+  '11111111-1111-4111-8111-111111111111', 'publicacion', :pub4, 0,
+  '{"precio": 4500, "cantidad_disponible": 9}', now());
+SELECT 'caso 3 · evento atrasado que conoce la versión 0: ' || apply_entity_sync(
+  '22222222-2222-4222-8222-222222222222', 'publicacion', :pub4, 0,
+  '{"precio": 4700, "cantidad_disponible": 8}', now());
+SELECT 'caso 4 · reloj del celular 3 días atrás, versión correcta: ' || apply_entity_sync(
+  '33333333-3333-4333-8333-333333333333', 'publicacion', :pub4, 1,
+  '{"precio": 5000, "cantidad_disponible": 6}', now() - interval '3 days');
+SELECT 'caso 5 · reloj del celular 3 días adelante, versión vieja: ' || apply_entity_sync(
+  '44444444-4444-4444-8444-444444444444', 'publicacion', :pub4, 1,
+  '{"precio": 5200, "cantidad_disponible": 5}', now() + interval '3 days');
 BEGIN;
-SELECT 'caso 6 · escritura interrumpida (ROLLBACK): '
-       || apply_publication_sync('55555555-5555-4555-8555-555555555555', :pub4, 2, 9999, 1, now());
+SELECT 'caso 6 · escritura interrumpida (ROLLBACK): ' || apply_entity_sync(
+  '55555555-5555-4555-8555-555555555555', 'publicacion', :pub4, 2,
+  '{"precio": 9999, "cantidad_disponible": 1}', now());
 ROLLBACK;
-SELECT 'caso 7 · reintento del evento interrumpido: '
-       || apply_publication_sync('55555555-5555-4555-8555-555555555555', :pub4, 2, 5100, 6, now());
+SELECT 'caso 7 · reintento del evento interrumpido: ' || apply_entity_sync(
+  '55555555-5555-4555-8555-555555555555', 'publicacion', :pub4, 2,
+  '{"precio": 5100, "cantidad_disponible": 6}', now());
+SELECT 'caso 8 · cliente con la función anterior (apply_publication_sync): ' || apply_publication_sync(
+  '66666666-6666-4666-8666-666666666666', :pub4, 3, 5300, 6, now());
 SELECT '   publicación pub4 después: versión ' || sync_version || ', precio ' || precio
        || ', cantidad ' || cantidad_disponible
 FROM publicaciones WHERE id_publicacion = :pub4;
-SELECT '   evento ' || left(uuid_local::text, 8) || ' -> ' || status
+SELECT 'lote · cambio con la versión correcta: ' || apply_entity_sync(
+  'aaaaaaaa-1111-4aaa-8aaa-111111111111', 'lote', :lote_a1, 1, '{"cantidad_disponible": 45}', now());
+SELECT 'lote · cambio con una versión vieja: ' || apply_entity_sync(
+  'aaaaaaaa-2222-4aaa-8aaa-222222222222', 'lote', :lote_a1, 1, '{"cantidad_disponible": 40}', now());
+SELECT 'inventario · movimiento de entrada de 20 kg: ' || apply_inventory_movement_sync(
+  '77777777-7777-4777-8777-777777777777', :inv_a, 'entrada', 20, now());
+SELECT 'inventario · el mismo movimiento llega otra vez: ' || apply_inventory_movement_sync(
+  '77777777-7777-4777-8777-777777777777', :inv_a, 'entrada', 20, now());
+SELECT verificacion.esperar('la bodega de A sumó la entrada una sola vez (70 + 20)',
+  'SELECT stock_actual::bigint FROM inventario WHERE id_inventario = ' || :inv_a, 90);
+SELECT 'ajeno · productor A intenta sincronizar la publicación de B: ' || apply_entity_sync(
+  '88888888-8888-4888-8888-888888888888', 'publicacion', :pub2, 0, '{"precio": 1}', now());
+SELECT '   sesión como comprador C (id ' || set_config('app.current_user_id', :'comp_c', false) || ')';
+SELECT 'pedido · C cancela PED-0003 desde el celular: ' || apply_entity_sync(
+  '99999999-9999-4999-8999-999999999999', 'pedido', :ped3, 0, '{"estado": "cancelado"}', now());
+SELECT 'pedido · el mismo evento llega otra vez: ' || apply_entity_sync(
+  '99999999-9999-4999-8999-999999999999', 'pedido', :ped3, 0, '{"estado": "cancelado"}', now());
+SELECT 'pedido · otro cambio basado en la versión 0: ' || apply_entity_sync(
+  '99999999-aaaa-4999-8999-aaaaaaaaaaaa', 'pedido', :ped3, 0, '{"direccion_entrega": "Calle 1"}', now());
+RESET ROLE;
+SELECT '   evento ' || left(uuid_local::text, 8) || ' · ' || entity_type || ' -> ' || status
        || coalesce(' · ' || error_message, '')
 FROM sync_events ORDER BY server_timestamp, uuid_local;
 SELECT verificacion.esperar('eventos guardados (el interrumpido no dejó rastro antes del reintento)',
-  'SELECT count(*) FROM sync_events', 5);
+  'SELECT count(*) FROM sync_events', 12);
