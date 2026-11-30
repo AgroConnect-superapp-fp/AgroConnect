@@ -1,14 +1,14 @@
 -- H06: datos financieros. Solo el comprador propietario y el administrador.
+-- Ejecutar después de security-rls-fix.sql: usa rls_owns_order(), que devuelve
+-- falso cuando la sesión no tiene usuario en vez de lanzar un error de
+-- conversión a BIGINT.
 ALTER TABLE transacciones_pago ENABLE ROW LEVEL SECURITY;
 ALTER TABLE conciliaciones_dian ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS comprador_transacciones ON transacciones_pago;
 CREATE POLICY comprador_transacciones ON transacciones_pago
   FOR SELECT TO agroconnect_app
-  USING (id_pedido IN (
-    SELECT id_pedido FROM pedidos
-    WHERE id_comprador = current_setting('app.current_user_id')::BIGINT
-  ));
+  USING (rls_owns_order(id_pedido));
 
 DROP POLICY IF EXISTS admin_transacciones ON transacciones_pago;
 CREATE POLICY admin_transacciones ON transacciones_pago
