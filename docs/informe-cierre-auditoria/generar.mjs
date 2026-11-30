@@ -17,10 +17,8 @@ const RAIZ = join(DIR, '..', '..');
 const TMP = join(DIR, '.build');
 const SALIDA = join(RAIZ, 'docs', 'Informe_Cierre_Auditoria_AgroConnect_2026-11-30.pdf');
 const LOG = join(RAIZ, 'docs', 'evidencias', '2026-11-30', 'verificacion-2026-11-30.log');
-const LOG_ANTES = join(RAIZ, 'docs', 'evidencias', '2026-11-30', 'verificacion-2026-11-30-antes-de-corregir.log');
 mkdirSync(TMP, { recursive: true });
 
-const VERSION = '2.0';
 const FECHA = '30/11/2026';
 
 const estiloPlantilla = 'width:100%;box-sizing:border-box;padding:0 18mm;font-family:Inter,sans-serif;font-size:7.3pt;';
@@ -34,7 +32,7 @@ const ENCABEZADO = `
 const PIE = `
 <div style="${estiloPlantilla}color:#60756a;">
   <div style="display:flex;justify-content:space-between;border-top:0.6pt solid #cfe0d4;padding:2.4mm 0 0;">
-    <span>Documento verificado al ${FECHA} · Versión ${VERSION}</span>
+    <span>Documento verificado al ${FECHA}</span>
     <span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span>
   </div>
 </div>`;
@@ -60,11 +58,9 @@ function bloques(texto) {
 }
 
 const textoLog = readFileSync(LOG, 'utf8');
-const textoAntes = readFileSync(LOG_ANTES, 'utf8');
 const registro = {
   completo: textoLog.trimEnd().split('\n'),
   bloques: bloques(textoLog),
-  antes: textoAntes.trimEnd().split('\n'),
 };
 
 // Cifras que el texto toma del registro para no desfasarse de la evidencia.
@@ -74,13 +70,10 @@ const extraer = (texto, re, nombre) => {
   return m;
 };
 const resumenFinal = extraer(textoLog, /comprobaciones OK: (\d+) · FALLA: (\d+) · ERROR: (\d+)/, 'resumen');
-const resumenAntes = extraer(textoAntes, /comprobaciones OK: (\d+) · FALLA: (\d+) · ERROR: (\d+)/, 'resumen inicial');
 const resumen = {
   ok: resumenFinal[1],
   falla: resumenFinal[2],
   error: resumenFinal[3],
-  'ok-antes': resumenAntes[1],
-  'error-antes': resumenAntes[3],
   fecha: extraer(textoLog, /^Fecha: (\S+ \S+)/m, 'fecha')[1].slice(0, 16),
   commit: extraer(textoLog, /^Commit probado: (\w+)/m, 'commit')[1],
   pruebas: extraer(textoLog, /Tests: +(\d+) passed/, 'pruebas de la API')[1],
@@ -118,9 +111,6 @@ async function prepararCuerpo(page, paginas) {
         lineas = registro.completo;
       } else if (clave === 'cabecera') {
         lineas = registro.completo.slice(0, registro.completo.findIndex((l) => l.startsWith('== 1.')) - 1);
-      } else if (clave === 'antes-errores') {
-        lineas = registro.antes.filter((l) =>
-          /^(Fecha|Commit local)|^ERROR|MongoServerError|^comprobaciones|colecciones:|^ {5}[a-z]/.test(l));
       } else {
         // Varias claves separadas por "|" se unen en una sola caja.
         lineas = clave.split('|').flatMap((c, i) => {
@@ -226,7 +216,7 @@ try {
 const unir = `
 import sys
 from pypdf import PdfReader, PdfWriter
-portada, cuerpo, salida, version = sys.argv[1:5]
+portada, cuerpo, salida = sys.argv[1:4]
 import re
 w = PdfWriter()
 w.append(PdfReader(portada), import_outline=False)
@@ -250,10 +240,10 @@ def copiar(items, padre=None):
 copiar(lector.outline)
 w.add_metadata({
     "/Title": "AgroConnect — Informe de cierre de auditoría H01–H16",
-    "/Subject": "Respuesta a los hallazgos de la auditoría documental de bases de datos, con evidencias — v" + version,
+    "/Subject": "Corrección de los hallazgos de la auditoría documental de bases de datos, con evidencias",
     "/Keywords": "AgroConnect, auditoría, H01-H16, PostgreSQL, MongoDB, RLS, SENA",
     "/Author": "Equipo AgroConnect · SENA ADSO Ficha 3292136",
-    "/Creator": "AgroConnect · Informe de cierre de auditoría v" + version,
+    "/Creator": "AgroConnect · Informe de cierre de auditoría",
     "/Producer": "Chromium + pypdf",
 })
 w.page_mode = "/UseOutlines"
@@ -261,5 +251,5 @@ with open(salida, "wb") as f:
     w.write(f)
 print(len(w.pages))
 `;
-const total = execFileSync('python3', ['-I', '-c', unir, join(TMP, 'portada.pdf'), join(TMP, 'cuerpo.pdf'), SALIDA, VERSION], { encoding: 'utf8' }).trim();
+const total = execFileSync('python3', ['-I', '-c', unir, join(TMP, 'portada.pdf'), join(TMP, 'cuerpo.pdf'), SALIDA], { encoding: 'utf8' }).trim();
 console.log(`PDF generado: docs/Informe_Cierre_Auditoria_AgroConnect_2026-11-30.pdf (${total} páginas)`);

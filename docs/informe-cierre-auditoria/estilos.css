@@ -431,3 +431,22 @@ section.seccion.compacta {
   color: var(--gris);
   text-align: left;
 }
+
+/* ---------- Figuras (capturas de pantalla) ---------- */
+figure {
+  margin: 3mm 0 4mm;
+  break-inside: avoid;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  border: 0.6pt solid var(--borde);
+}
+
+figcaption {
+  font-size: 7.8pt;
+  color: var(--gris);
+  margin-top: 1.5mm;
+  text-align: left;
+}

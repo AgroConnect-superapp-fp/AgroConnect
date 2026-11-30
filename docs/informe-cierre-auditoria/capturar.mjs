@@ -2,7 +2,7 @@
 //   - Adminer conectado al PostgreSQL de staging (por TLS), con el staging arriba.
 //   - GitHub (repositorio público): pull request, diff y checks.
 // Uso, desde la raíz del repositorio y con el staging levantado:
-//   node docs/informe-cierre-auditoria/capturar.mjs [numero_pr] [commit]
+//   node docs/informe-cierre-auditoria/capturar.mjs [numero_pr] [commit] [id_ejecucion_actions]
 import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,7 +13,7 @@ const RAIZ = join(DIR, '..', '..');
 const SALIDA = join(DIR, 'capturas');
 mkdirSync(SALIDA, { recursive: true });
 
-const [pr = '115', commit = ''] = process.argv.slice(2);
+const [pr = '121', commit = '', ejecucion = ''] = process.argv.slice(2);
 const entorno = Object.fromEntries(
   readFileSync(join(RAIZ, '.env.staging'), 'utf8')
     .split('\n')
@@ -56,28 +56,52 @@ try {
   await page.fill('input[name="auth[db]"]', 'agroconnect');
   await Promise.all([page.waitForLoadState('networkidle'), page.click('input[type="submit"]')]);
 
+  // La vista de la base también lista las funciones de PostGIS; se captura solo la tabla de tablas.
   await page.goto(BASE);
-  await page.locator('#content').screenshot({ path: join(SALIDA, '03-tablas.png') });
+  await page.locator('#content table').first().screenshot({ path: join(SALIDA, '03-tablas.png') });
 
   await page.goto(`${BASE}&table=usuarios`);
   await page.locator('#content').screenshot({ path: join(SALIDA, '04-usuarios.png') });
 
   for (const [nombre, sql] of consultas) {
     await page.goto(`${BASE}&sql=`);
-    await page.locator('textarea[name="query"]').fill(sql);
-    await Promise.all([page.waitForLoadState('networkidle'), page.locator('input[type="submit"]').first().click()]);
-    await page.locator('#content').screenshot({ path: join(SALIDA, `${nombre}.png`) });
+    // El editor de Adminer oculta el textarea: se llena y se envía el formulario por script.
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle' }),
+      page.evaluate((consulta) => {
+        const area = document.querySelector('textarea[name="query"]');
+        area.value = consulta;
+        area.form.submit();
+      }, sql),
+    ]);
+    // Se recorta hasta el resultado; el editor vacío de abajo no aporta nada.
+    const caja = await page.evaluate(() => {
+      const contenido = document.querySelector('#content').getBoundingClientRect();
+      const formulario = document.querySelector('#content form');
+      const fin = formulario ? formulario.getBoundingClientRect().top : contenido.bottom;
+      return { x: contenido.left + window.scrollX, y: contenido.top + window.scrollY,
+               width: contenido.width, height: fin - contenido.top };
+    });
+    await page.screenshot({ path: join(SALIDA, `${nombre}.png`), clip: caja, fullPage: true });
   }
 
   // --- GitHub ----------------------------------------------------------------
   const gh = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1.5, locale: 'es-CO' });
   const g = await gh.newPage();
-  await g.goto(`https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/${pr}`, { waitUntil: 'networkidle' });
+  // GitHub mantiene conexiones abiertas: se espera el documento y un margen corto.
+  await g.goto(`https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/${pr}`, { waitUntil: 'domcontentloaded' });
+  await g.waitForTimeout(3000);
   await g.screenshot({ path: join(SALIDA, '01-pull-request.png') });
-  await g.goto(`https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/${pr}/checks`, { waitUntil: 'networkidle' });
+  // Con el id de la ejecución se muestra cada trabajo de la CI; sin él, la pestaña de checks del PR.
+  const checks = ejecucion
+    ? `https://github.com/AgroConnect-superapp-fp/AgroConnect/actions/runs/${ejecucion}`
+    : `https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/${pr}/checks`;
+  await g.goto(checks, { waitUntil: 'domcontentloaded' });
+  await g.waitForTimeout(4000);
   await g.screenshot({ path: join(SALIDA, '02-checks.png') });
   if (commit) {
-    await g.goto(`https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/${commit}`, { waitUntil: 'networkidle' });
+    await g.goto(`https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/${commit}`, { waitUntil: 'domcontentloaded' });
+    await g.waitForTimeout(3000);
     await g.screenshot({ path: join(SALIDA, '09-commit.png') });
   }
 } finally {
