@@ -224,9 +224,9 @@ lector = PdfReader(cuerpo)
 w.append(lector, import_outline=False)
 w.add_outline_item("Portada", 0)
 
-# Chromium pega el estado al título del hallazgo; se reescribe como «H05 · Título (Crítica · Cerrado)».
+# Chromium pega el estado al título del hallazgo; se reescribe como «H05 · Título (Crítica · Corregido)».
 def titulo(t):
-    m = re.match(r"^(H[0-9][0-9] · .*?)(Crítica|Alta|Media) · (Cerrado|Parcial)$", t)
+    m = re.match(r"^(H[0-9][0-9] · .*?)(Crítica|Alta|Media) · (Corregido|Cerrado|Parcial)$", t)
     return f"{m.group(1)} ({m.group(2)} · {m.group(3)})" if m else t
 
 def copiar(items, padre=None):

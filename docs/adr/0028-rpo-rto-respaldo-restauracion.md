@@ -1,6 +1,6 @@
 # ADR-028 — RPO, RTO y restauración de datos
 
-- **Estado:** Aceptada; validada con el simulacro del 30/11/2026 (aprobación del Product Owner con la firma del informe de cierre de la auditoría)
+- **Estado:** Aceptada; validada con el simulacro del 30/11/2026
 - **Fecha:** 2026-11-26
 - **Decisores:** DevOps, arquitectura, PO
 - **Relacionado:** auditoría H16, ADR-026, `docs/runbook-despliegue-postgres.md`
