@@ -52,6 +52,13 @@ intentar("mensaje con la fecha escrita como texto", () => db.mensajes.insertOne(
   conversacion_id: NumberLong("3"), uuid_local: "7d3f0c2e-5b1a-4c3e-9f00-000000000002",
   contenido: "Hola", fecha: "2026-11-30",
 }), true);
+intentar("conversación con los mensajes guardados adentro (arreglo embebido)", () => db.conversaciones.insertOne({
+  participantes: [NumberLong("3"), NumberLong("2")], ultimo_mensaje: new Date(),
+  mensajes: [{ uuid_local: uuid, contenido: "Hola", fecha: new Date() }],
+}), true);
+intentar("conversación sin mensajes adentro (solo participantes y fecha)", () => db.conversaciones.insertOne({
+  participantes: [NumberLong("3"), NumberLong("2")], ultimo_mensaje: new Date(),
+}), false);
 const guardados = db.mensajes.countDocuments();
 print((guardados === 2 ? "OK    " : "FALLA ") + "mensajes guardados: " + guardados + " (esperado 2)");
 
