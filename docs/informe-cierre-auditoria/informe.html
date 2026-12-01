@@ -17,7 +17,6 @@
     <li>1. Resumen <span class="relleno"></span><span class="num" data-pag="s1"></span></li>
     <li>2. Cómo comprobamos las correcciones <span class="relleno"></span><span class="num" data-pag="s2"></span></li>
     <li>3. Corrección de cada hallazgo <span class="relleno"></span><span class="num" data-pag="s3"></span></li>
-    <li>4. Equipo del proyecto y aprobaciones <span class="relleno"></span><span class="num" data-pag="s4"></span></li>
     <li>Referencias <span class="relleno"></span><span class="num" data-pag="refs"></span></li>
     <li>Anexo A. Registro completo de la verificación <span class="relleno"></span><span class="num" data-pag="anexo-a"></span></li>
     <li>Anexo B. Cambios en el repositorio <span class="relleno"></span><span class="num" data-pag="anexo-b"></span></li>
@@ -83,7 +82,7 @@
   <p>El script <code>docs/evidencias/2026-11-30/verificar-cierre.sh</code> hace todo en orden y escribe cada resultado con OK, FALLA o ERROR. El registro completo de la corrida está en el anexo A. Para repetirla en otro equipo:</p>
 <pre class="codigo">git clone https://github.com/AgroConnect-superapp-fp/AgroConnect.git
 cd AgroConnect
-git switch fix/cierre-auditoria-evidencias
+git switch develop
 npm ci
 docker compose up -d
 docker run -d --name agroconnect-mongo -p 127.0.0.1:27018:27017 mongo:8.2
@@ -413,30 +412,7 @@ FOR EACH ROW EXECUTE FUNCTION prevent_audit_event_mutation();  -- 'audit_events 
 </section>
 
 <!-- ======================================================================= -->
-<section class="seccion">
-  <h1 id="s4">4. Equipo del proyecto y aprobaciones</h1>
-  <table>
-    <thead><tr><th style="width:50%">Integrante</th><th>Rol</th></tr></thead>
-    <tbody>
-      <tr><td>Nelson Fabián Gallego Sánchez</td><td>Scrum Master / Arquitectura</td></tr>
-      <tr><td>Juan David Ferrer Castillo</td><td>Product Owner</td></tr>
-      <tr><td>Santiago Palacio Tovar</td><td>Desarrollador</td></tr>
-    </tbody>
-  </table>
-  <p>Con su firma, el Product Owner aprueba el RPO de 24 horas, el RTO de 4 horas y la meta de rendimiento de H11 (p95 de 50 ms o menos por consulta prioritaria).</p>
-  <table class="firma">
-    <thead><tr><th style="width:26%">Rol</th><th style="width:30%">Nombre</th><th>Firma</th><th style="width:16%">Fecha</th></tr></thead>
-    <tbody>
-      <tr><td>Elaboró · Arquitectura y datos</td><td>Nelson Fabián Gallego Sánchez</td><td></td><td></td></tr>
-      <tr><td>Revisó y aprobó · Product Owner</td><td>Juan David Ferrer Castillo</td><td></td><td></td></tr>
-      <tr><td>Revisó · Desarrollo</td><td>Santiago Palacio Tovar</td><td></td><td></td></tr>
-      <tr><td>Aprobó · Instructor SENA</td><td></td><td></td><td></td></tr>
-    </tbody>
-  </table>
-</section>
-
-<!-- ======================================================================= -->
-<section class="seccion">
+<section class="seccion nueva-pagina">
   <h1 id="refs">Referencias</h1>
   <p style="text-align:left">Equipo AgroConnect. (2026). <i>AgroConnect</i> [Repositorio de código fuente]. GitHub. https://github.com/AgroConnect-superapp-fp/AgroConnect</p>
   <p style="text-align:left">Equipo AgroConnect. (2026). <i>PT-MCBD-01 Manual de Configuración Base de Datos</i>. Notion. https://app.notion.com/p/PT-MCBD-01-Manual-de-Configuraci-n-Base-de-Datos-367bdc33f2948041b555dedfb44bdf63</p>
@@ -488,7 +464,7 @@ FOR EACH ROW EXECUTE FUNCTION prevent_audit_event_mutation();  -- 'audit_events 
       <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/111">#111</a></td><td>Auditoría inmutable y esquema comercial</td><td>Fusionado en <code>develop</code> el 27/11</td></tr>
       <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/113">#113</a></td><td>Paso de <code>develop</code> a <code>main</code></td><td>Fusionado en <code>main</code> el 27/11</td></tr>
       <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/115">#115</a></td><td>Políticas, MongoDB, pedidos, índice de email y verificación</td><td>Fusionado en <code>develop</code> el 30/11</td></tr>
-      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/121">#121</a></td><td>Actualización 001, conciliación, staging, verificación y documentación</td><td>Abierto, en revisión del equipo</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/121">#121</a></td><td>Actualización 001, conciliación, staging, verificación y documentación</td><td>Fusionado en <code>develop</code> el 30/11</td></tr>
     </tbody>
   </table>
   <figure>
