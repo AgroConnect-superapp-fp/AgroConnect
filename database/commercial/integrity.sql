@@ -50,13 +50,15 @@ CREATE TRIGGER tg_liberar_stock_pedido_cancelado
 AFTER UPDATE OF estado ON pedidos
 FOR EACH ROW EXECUTE FUNCTION fn_liberar_stock_pedido_cancelado();
 
--- H07: un pedido no puede confirmarse sin ítems.
+-- H07: un pedido no puede confirmarse sin ítems. La regla corre al insertar y
+-- al cambiar de estado: un pedido no puede crearse directamente como aceptado,
+-- enviado o entregado, porque en ese momento todavía no tiene líneas.
 CREATE OR REPLACE FUNCTION fn_validar_pedido_con_items()
 RETURNS TRIGGER AS $$
 BEGIN
   IF NEW.estado IN ('aceptado','enviado','entregado')
      AND NOT EXISTS (SELECT 1 FROM detalle_pedido WHERE id_pedido = NEW.id_pedido) THEN
-    RAISE EXCEPTION 'El pedido % no puede pasar a % sin ítems', NEW.id_pedido, NEW.estado;
+    RAISE EXCEPTION 'El pedido % no puede quedar en estado % sin ítems', NEW.id_pedido, NEW.estado;
   END IF;
   RETURN NEW;
 END;
@@ -64,5 +66,5 @@ $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS tg_validar_pedido_con_items ON pedidos;
 CREATE TRIGGER tg_validar_pedido_con_items
-BEFORE UPDATE OF estado ON pedidos
+BEFORE INSERT OR UPDATE OF estado ON pedidos
 FOR EACH ROW EXECUTE FUNCTION fn_validar_pedido_con_items();

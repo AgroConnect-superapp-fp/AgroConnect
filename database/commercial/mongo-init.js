@@ -59,21 +59,13 @@ ensureCollection("conversaciones", {
     $jsonSchema: {
       bsonType: "object",
       required: ["participantes", "ultimo_mensaje"],
+      // H13: los mensajes no se guardan dentro de la conversación. Un arreglo
+      // embebido no se puede deduplicar con un índice único, así que el
+      // validador rechaza el campo y los mensajes van a la colección mensajes.
+      not: { required: ["mensajes"] },
       properties: {
         participantes: { bsonType: "array", minItems: 2, items: { bsonType: ["long", "int"] } },
-        ultimo_mensaje: { bsonType: "date" },
-        mensajes: {
-          bsonType: "array",
-          items: {
-            bsonType: "object",
-            required: ["uuid_local", "contenido", "fecha"],
-            properties: {
-              uuid_local: { bsonType: "string" },
-              contenido: { bsonType: "string", maxLength: 4000 },
-              fecha: { bsonType: "date" }
-            }
-          }
-        }
+        ultimo_mensaje: { bsonType: "date" }
       }
     }
   }
@@ -82,10 +74,10 @@ db.conversaciones.createIndex(
   { participantes: 1, ultimo_mensaje: -1 },
   { name: "idx_participantes_ultimo" }
 );
-db.conversaciones.createIndex(
-  { "mensajes.uuid_local": 1 },
-  { unique: true, sparse: true, name: "uk_mensaje_uuid" }
-);
+// Bases creadas con la versión anterior del script tenían este índice multikey.
+if (db.conversaciones.getIndexes().some((indice) => indice.name === "uk_mensaje_uuid")) {
+  db.conversaciones.dropIndex("uk_mensaje_uuid");
+}
 
 // H13: colección normalizada para deduplicar por conversación. El índice
 // multikey anterior no puede impedir dos mensajes con el mismo uuid dentro
@@ -111,6 +103,11 @@ db.mensajes.createIndex(
 
 // ----------------------------
 // Colección: logs_actividad (time-series)
+// MongoDB no acepta validadores ($jsonSchema) en colecciones de serie
+// temporal: con validador, createCollection falla y el script se detiene
+// antes de crear estadisticas_agregadas y eventos_sincronizacion.
+// Los campos obligatorios (timestamp, metadata.id_usuario, metadata.modulo
+// y accion) los valida el servicio que escriba en esta colección.
 // ----------------------------
 ensureCollection("logs_actividad", {
   timeseries: {
@@ -118,26 +115,7 @@ ensureCollection("logs_actividad", {
     metaField: "metadata",
     granularity: "hours"
   },
-  expireAfterSeconds: 31536000,   // 365 días
-  validator: {
-    $jsonSchema: {
-      bsonType: "object",
-      required: ["timestamp", "metadata", "accion"],
-      properties: {
-        timestamp: { bsonType: "date" },
-        metadata: {
-          bsonType: "object",
-          properties: {
-            id_usuario: { bsonType: ["long", "int"] },
-            modulo: { bsonType: "string" }
-          }
-        },
-        accion: { bsonType: "string" },
-        actor: { bsonType: "string" },
-        correlacion_id: { bsonType: "string" }
-      }
-    }
-  }
+  expireAfterSeconds: 31536000   // 365 días
 });
 db.logs_actividad.createIndex(
   { "metadata.id_usuario": 1, timestamp: -1 },

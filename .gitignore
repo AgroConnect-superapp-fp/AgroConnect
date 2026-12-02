@@ -64,3 +64,7 @@ npm-debug.log*
 
 # Backups locales de base de datos
 backups/
+
+# Ambiente de staging: credenciales, certificados y respaldos locales
+.env.staging
+docker/staging/certs/

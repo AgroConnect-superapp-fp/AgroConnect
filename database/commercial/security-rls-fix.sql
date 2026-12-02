@@ -93,5 +93,31 @@ CREATE POLICY comprador_transacciones ON transacciones_pago
   FOR SELECT TO agroconnect_app
   USING (rls_owns_order(id_pedido));
 
+-- H05: el operador logístico ve los envíos que tiene asignados. La consulta a
+-- transportistas va en una función SECURITY DEFINER porque agroconnect_app no
+-- tiene permiso de lectura sobre esa tabla; antes la política fallaba con
+-- "permission denied for table transportistas" y, sin usuario en la sesión,
+-- con un error de conversión a BIGINT.
+CREATE OR REPLACE FUNCTION rls_is_carrier(p_transportista BIGINT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM transportistas
+    WHERE id_transportista = p_transportista
+      AND id_usuario = rls_current_user()
+  );
+$$;
+
+GRANT EXECUTE ON FUNCTION rls_is_carrier(BIGINT) TO agroconnect_app, agroconnect_admin;
+
+DROP POLICY IF EXISTS operador_envios ON envios;
+CREATE POLICY operador_envios ON envios
+  FOR ALL TO agroconnect_app
+  USING (rls_is_carrier(id_transportista));
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO agroconnect_admin;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO agroconnect_admin;

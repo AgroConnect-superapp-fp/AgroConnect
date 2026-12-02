@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AgroConnect · Informe de cierre de auditoría H01–H16</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+<!-- ======================================================================= -->
+<div class="indice">
+  <div class="antetitulo">Informe de cierre de auditoría</div>
+  <h1 class="titulo-indice" id="contenido">Contenido</h1>
+  <p class="bajada serif">Corrección de los 16 hallazgos del informe de auditoría documental de bases de datos: qué se cambió, dónde quedó cada cambio y con qué prueba se comprobó.</p>
+
+  <ol class="toc">
+    <li>1. Resumen <span class="relleno"></span><span class="num" data-pag="s1"></span></li>
+    <li>2. Cómo comprobamos las correcciones <span class="relleno"></span><span class="num" data-pag="s2"></span></li>
+    <li>3. Corrección de cada hallazgo <span class="relleno"></span><span class="num" data-pag="s3"></span></li>
+    <li>Referencias <span class="relleno"></span><span class="num" data-pag="refs"></span></li>
+    <li>Anexo A. Registro completo de la verificación <span class="relleno"></span><span class="num" data-pag="anexo-a"></span></li>
+    <li>Anexo B. Cambios en el repositorio <span class="relleno"></span><span class="num" data-pag="anexo-b"></span></li>
+    <li>Anexo C. Texto corregido del manual PT-MCBD-01 <span class="relleno"></span><span class="num" data-pag="anexo-c"></span></li>
+    <li>Anexo D. Glosario <span class="relleno"></span><span class="num" data-pag="anexo-d"></span></li>
+  </ol>
+
+  <p class="nota-pequena">La portada no lleva número de página; la numeración empieza en esta página. Los enlaces de GitHub abren el repositorio público del proyecto.</p>
+  <p class="recuadro"><b>Fuente auditada:</b> AgroConnect-Informe-de-brechas.pdf · <b>Manual:</b> PT-MCBD-01 · <b>Repositorio:</b> github.com/AgroConnect-superapp-fp/AgroConnect · <b>Pull requests:</b> #111, #115 y #121 · <b>Commit verificado:</b> <span data-resumen="commit"></span></p>
+</div>
+
+<!-- ======================================================================= -->
+<section class="seccion">
+  <h1 id="s1">1. Resumen</h1>
+  <p>La auditoría revisó el manual PT-MCBD-01 y encontró 16 hallazgos: 3 críticos, 11 altos y 2 medios. Los corregimos todos. Cada corrección está en el repositorio del proyecto y tiene una prueba que la comprueba, con la salida real y, cuando sirve, una captura de pantalla.</p>
+  <p>Las pruebas corren con un solo script que crea bases de datos nuevas, aplica los scripts tal como están en el repositorio y revisa el criterio de cierre que escribió la auditoría para cada hallazgo. La corrida del 30 de noviembre de 2026 terminó con <span data-resumen="ok"></span> comprobaciones correctas, ninguna falla y ningún error, y las <span data-resumen="pruebas"></span> pruebas automáticas del API en verde.</p>
+
+  <div class="cifras">
+    <div class="cifra"><div class="valor">16 / 16</div><div class="texto">hallazgos corregidos: 3 críticos, 11 altos y 2 medios</div></div>
+    <div class="cifra"><div class="valor"><span data-resumen="ok"></span></div><div class="texto">comprobaciones correctas, 0 fallas</div></div>
+    <div class="cifra"><div class="valor"><span data-resumen="pruebas"></span></div><div class="texto">pruebas automáticas del API en verde</div></div>
+    <div class="cifra"><div class="valor">11,6 s</div><div class="texto">recuperación completa en el simulacro (meta: 4 h)</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th style="width:7%">ID</th><th style="width:27%">Hallazgo</th><th style="width:13%">Severidad</th><th>Cómo se corrigió</th><th class="num" style="width:6%">Pág.</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>H01</td><td>Evidencia del Pad mezclada con el modelo comercial</td><td>Alta</td><td>Tres capas separadas; cada prueba dice componente, versión y ambiente</td><td class="num" data-pag="h01"></td></tr>
+      <tr><td>H02</td><td>R19 y R21 no coinciden con las FK</td><td>Alta</td><td>Manual y MER iguales al DDL; FK comprobadas en el catálogo</td><td class="num" data-pag="h02"></td></tr>
+      <tr><td>H03</td><td>Ficha de configuración por ambiente</td><td>Media</td><td>Ficha de cada ambiente y staging en Docker con la configuración de producción</td><td class="num" data-pag="h03"></td></tr>
+      <tr><td>H04</td><td>Ubicación y consentimiento fuera del DDL</td><td>Alta</td><td>Los campos quedan dentro de <code>CREATE TABLE usuarios</code></td><td class="num" data-pag="h04"></td></tr>
+      <tr><td>H05</td><td>Políticas RLS incompletas</td><td>Crítica</td><td>25 políticas en 11 tablas, probadas leyendo y escribiendo con el rol real</td><td class="num" data-pag="h05"></td></tr>
+      <tr><td>H06</td><td>Seguridad sin probar con la cuenta real</td><td>Alta</td><td>Cuenta de la API con mínimo privilegio y TLS obligatorio en staging</td><td class="num" data-pag="h06"></td></tr>
+      <tr><td>H07</td><td>Pedido sin ítems y un solo envío</td><td>Alta</td><td>Un envío por productor; ningún pedido avanza sin ítems</td><td class="num" data-pag="h07"></td></tr>
+      <tr><td>H08</td><td>Unicidad del detalle y redundancias</td><td>Alta</td><td><code>UNIQUE</code>, análisis 2FN corregido y una sola fuente por dato derivado</td><td class="num" data-pag="h08"></td></tr>
+      <tr><td>H09</td><td>Reserva de stock sin control de concurrencia</td><td>Crítica</td><td>Reserva atómica probada con dos sesiones simultáneas</td><td class="num" data-pag="h09"></td></tr>
+      <tr><td>H10</td><td>Restricciones sin verificar</td><td>Alta</td><td>Catálogo de 101 restricciones y diez casos negativos rechazados</td><td class="num" data-pag="h10"></td></tr>
+      <tr><td>H11</td><td>Índices sin planes de consulta</td><td>Media</td><td>Ocho consultas medidas con el volumen del primer año, antes y después</td><td class="num" data-pag="h11"></td></tr>
+      <tr><td>H12</td><td>Sincronización sin versión ni reintentos seguros</td><td>Crítica</td><td>Versión del servidor por entidad y conciliación con MongoDB</td><td class="num" data-pag="h12"></td></tr>
+      <tr><td>H13</td><td>Duplicados y fechas mal tipadas en MongoDB</td><td>Alta</td><td>Índice único por conversación, validadores y TTL probados</td><td class="num" data-pag="h13"></td></tr>
+      <tr><td>H14</td><td>Registro de auditoría modificable</td><td>Alta</td><td><code>audit_events</code> solo admite inserciones</td><td class="num" data-pag="h14"></td></tr>
+      <tr><td>H15</td><td>Migraciones sin ensayo con datos</td><td>Alta</td><td>Actualización versionada ensayada con datos, eventos pendientes y una falla</td><td class="num" data-pag="h15"></td></tr>
+      <tr><td>H16</td><td>Respaldos sin restauración probada</td><td>Alta</td><td>Respaldo diario de los dos motores y simulacro con acta</td><td class="num" data-pag="h16"></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ======================================================================= -->
+<section class="seccion">
+  <h1 id="s2">2. Cómo comprobamos las correcciones</h1>
+  <p>Todo se probó en bases de datos creadas para la prueba y borradas al terminar. Usamos cuatro ambientes:</p>
+  <table>
+    <thead><tr><th style="width:21%">Ambiente</th><th style="width:30%">Qué tiene</th><th>Para qué se usó</th></tr></thead>
+    <tbody>
+      <tr><td>PostgreSQL de pruebas</td><td>PostgreSQL 16.4 y PostGIS 3.4.3 (imagen <code>postgis/postgis:16-3.4</code>)</td><td>Instalar el esquema comercial desde cero, probar permisos, integridad, sincronización, volumen y migración</td></tr>
+      <tr><td>MongoDB de pruebas</td><td>MongoDB 8.2.12 (imagen <code>mongo:8.2</code>)</td><td>Colecciones, deduplicación, expiración y conciliación de eventos</td></tr>
+      <tr><td>Staging</td><td>La configuración con la que se despliega producción en Docker: TLS obligatorio, cuenta de la API, respaldos diarios</td><td>Ficha del ambiente, TLS, mínimo privilegio y simulacro de restauración</td></tr>
+      <tr><td>API con Jest</td><td><code>@agroconnect/api</code> con las 13 migraciones de Prisma</td><td><span data-resumen="pruebas"></span> pruebas automáticas, entre ellas las de restricciones y auditoría</td></tr>
+    </tbody>
+  </table>
+  <p>El script <code>docs/evidencias/2026-11-30/verificar-cierre.sh</code> hace todo en orden y escribe cada resultado con OK, FALLA o ERROR. El registro completo de la corrida está en el anexo A. Para repetirla en otro equipo:</p>
+<pre class="codigo">git clone https://github.com/AgroConnect-superapp-fp/AgroConnect.git
+cd AgroConnect
+git switch develop
+npm ci
+docker compose up -d
+docker run -d --name agroconnect-mongo -p 127.0.0.1:27018:27017 mongo:8.2
+bash docs/evidencias/2026-11-30/verificar-cierre.sh</pre>
+  <p>Los cambios entraron al repositorio por pull requests con la integración continua en verde: lint, tipos y pruebas del API, frontend, pruebas E2E, contratos OpenAPI y análisis de seguridad CodeQL.</p>
+  <figure>
+    <img src="capturas/01-pull-request.png" alt="Pull request en GitHub con los cambios de la corrección">
+    <figcaption>Figura 1. Pull request #121 en GitHub con los commits de la corrección.</figcaption>
+  </figure>
+  <figure>
+    <img src="capturas/02-checks.png" alt="Checks de integración continua del pull request">
+    <figcaption>Figura 2. Ejecución de la integración continua del pull request #121 en GitHub Actions: todos los trabajos en verde.</figcaption>
+  </figure>
+</section>
+
+<!-- ======================================================================= -->
+<section class="seccion">
+  <h1 id="s3">3. Corrección de cada hallazgo</h1>
+  <p>En cada hallazgo, el recuadro gris resume lo que encontró la auditoría y copia su criterio de cierre. Después va cómo lo solucionamos y la evidencia. Los bloques con borde verde claro son la salida real de la verificación; los de borde oscuro son código del repositorio.</p>
+
+  <!-- H01 -->
+  <div class="hallazgo">
+    <h2 id="h01"><span class="id">H01 ·</span> Evidencia separada por capas <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El manual reporta las migraciones 001 a 003, siete tablas y 75 pruebas del Pad, y esa evidencia se podía confundir con la del modelo comercial de 24 tablas.<br><b>Criterio de cierre.</b> «Cada resultado identifica componente, versión, ambiente y evidencia reproducible.»</p>
+    <p><b>Cómo lo solucionamos.</b> Separamos el proyecto en tres capas y cada prueba de este informe dice a cuál pertenece, con qué versión y en qué ambiente corrió.</p>
+    <table>
+      <thead><tr><th style="width:17%">Capa</th><th style="width:30%">Componente</th><th style="width:28%">Versión y ambiente</th><th>Evidencia</th></tr></thead>
+      <tbody>
+        <tr><td>MVP (API)</td><td>Identidad, perfiles, marketplace, parcelas, moderación y auditoría de usuarios</td><td>PostgreSQL 16.4, 13 migraciones de Prisma, 11 tablas; Jest</td><td>H14 y anexo A, secciones 7 y 10</td></tr>
+        <tr><td>Esquema comercial</td><td>24 tablas, RLS, pedidos, stock, envíos, lotes, pagos y 6 colecciones de MongoDB</td><td>PostgreSQL 16.4 y MongoDB 8.2.12, en bases nuevas y en staging</td><td>H02 a H13, H15 y H16; anexo A, secciones 1 a 6, 8 y 9</td></tr>
+        <tr><td>Backlog</td><td>Pasarela de pagos real y aplicación móvil sin conexión</td><td>Sin implementar</td><td>No se usa como evidencia</td></tr>
+      </tbody>
+    </table>
+    <p class="ref">Matriz de aceptación por capas: commit <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/f9accc4">f9accc4</a>.</p>
+  </div>
+
+  <!-- H02 -->
+  <div class="hallazgo">
+    <h2 id="h02"><span class="id">H02 ·</span> Relaciones R19 y R21 <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> R19 presentaba a usuarios como origen de <code>zonas_cobertura</code> y R21 a productos como origen de <code>lotes_perecederos</code>, pero el DDL usa transportistas y publicaciones.<br><b>Criterio de cierre.</b> «R19 y R21 concuerdan con el diccionario, la FK y los requisitos de M16 y M17.»</p>
+    <p><b>Cómo lo solucionamos.</b> Corregimos la sección 3.1 del manual y el MER para que digan lo mismo que el DDL: R19 sale de <code>transportistas</code> y R21 de <code>publicaciones</code>. Las rutas indirectas (usuario, transportista y zona; producto, publicación y lote) quedaron escritas aparte, con línea punteada, para que no se confundan con claves foráneas. El texto corregido está en el anexo C. En la base de prueba comprobamos que las FK del catálogo apuntan a esas tablas.</p>
+    <pre data-log="H02 ·"></pre>
+    <p class="ref"><code>database/commercial/schema.sql</code>, líneas 335-337 y 362-364 · commit <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/4efa3d1">4efa3d1</a></p>
+  </div>
+
+  <!-- H03 -->
+  <div class="hallazgo">
+    <h2 id="h03"><span class="id">H03 ·</span> Ficha de configuración por ambiente <span class="marca">Media · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> La configuración por ambiente figuraba como parcial. Una ficha reproducible fija versiones, extensiones, colación y configuración sin secretos.<br><b>Criterio de cierre.</b> «Una instalación limpia verifica versión, extensiones, zona horaria y colación frente a la ficha.»</p>
+    <p><b>Cómo lo solucionamos.</b> Publicamos la ficha de cada ambiente y la comprobamos con instalaciones limpias. El ambiente de staging (<code>docker-compose.staging.yml</code>) es la misma configuración con la que se despliega producción en Docker, según el plan para dejar Supabase. Las contraseñas van en un archivo local que no se sube al repositorio.</p>
+    <table>
+      <thead><tr><th style="width:24%">Parámetro</th><th style="width:35%">Local y pruebas</th><th>Staging y producción en Docker</th></tr></thead>
+      <tbody>
+        <tr><td>PostgreSQL / PostGIS</td><td>16.4 / 3.4.3</td><td>16.4 / 3.4.3</td></tr>
+        <tr><td>Codificación y collation</td><td>UTF8 · en_US.utf8</td><td>UTF8 · en_US.utf8</td></tr>
+        <tr><td>Zona horaria</td><td>Etc/UTC</td><td>Etc/UTC</td></tr>
+        <tr><td>Conexión</td><td>Solo desde el equipo (127.0.0.1:5434)</td><td>TLS 1.2 o superior obligatorio, contraseñas SCRAM (127.0.0.1:5435)</td></tr>
+        <tr><td>MongoDB</td><td>8.2.12, 127.0.0.1:27018</td><td>8.2.12 con TLS y usuario, 127.0.0.1:27019</td></tr>
+        <tr><td>Respaldos</td><td>Scripts manuales</td><td>Diarios, 30 días de retención</td></tr>
+        <tr><td>Gestor de administración</td><td>—</td><td>Adminer en 127.0.0.1:8085 (en el servidor, por túnel SSH)</td></tr>
+        <tr><td>Orden de instalación</td><td colspan="2"><code>docker compose up -d</code>, línea base del esquema, actualizaciones en orden, <code>mongo-init.js</code> y datos</td></tr>
+      </tbody>
+    </table>
+    <pre data-log="H03 · Ficha"></pre>
+    <figure>
+      <img src="capturas/03-tablas.png" alt="Adminer conectado al staging mostrando las tablas del esquema comercial">
+      <figcaption>Figura 3. Adminer conectado al PostgreSQL de staging: tablas del esquema comercial.</figcaption>
+    </figure>
+    <p class="ref"><code>docker-compose.staging.yml</code> y <code>docker/staging/</code> · commit <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/9e7dbd2">9e7dbd2</a></p>
+  </div>
+
+  <!-- H04 -->
+  <div class="hallazgo">
+    <h2 id="h04"><span class="id">H04 ·</span> Ubicación y consentimiento en usuarios <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El MER listaba <code>ubicacion_geo</code> y el DDL usaba latitud y longitud. Los cuatro campos de consentimiento se agregaban con un <code>ALTER</code> aparte, y una instalación parcial podía dejarlos por fuera.<br><b>Criterio de cierre.</b> «El diccionario coincide con el catálogo final y la ruta de instalación incluye los campos aprobados.»</p>
+    <p><b>Cómo lo solucionamos.</b> <code>latitud</code> y <code>longitud</code> quedaron como nombres físicos (<code>ubicacion_geo</code> es solo el nombre conceptual del MER) y los cuatro campos de consentimiento están dentro del <code>CREATE TABLE usuarios</code>, con una restricción que no deja registrar a nadie sin aceptar el tratamiento de datos. Ya no existe el <code>ALTER</code> aparte. El diccionario corregido está en el anexo C.</p>
+    <pre data-log="1. Instalación" data-filtro="^H04|^ {3}\d+:|ALTER TABLE"></pre>
+    <pre data-log="H04 · Ubicación"></pre>
+    <figure>
+      <img src="capturas/04-usuarios.png" alt="Estructura de la tabla usuarios en Adminer">
+      <figcaption>Figura 4. Estructura de la tabla <code>usuarios</code> en staging, con los campos de ubicación y consentimiento.</figcaption>
+    </figure>
+    <p class="ref"><code>database/commercial/schema.sql</code>, tabla <code>usuarios</code> (línea 45) · commit <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/4efa3d1">4efa3d1</a></p>
+  </div>
+
+  <!-- H05 -->
+  <div class="hallazgo">
+    <h2 id="h05"><span class="id">H05 ·</span> Políticas de acceso por fila (RLS) <span class="marca">Crítica · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> La matriz deja al productor consultar los pedidos recibidos y operar sus lotes, pero el SQL solo filtraba pedidos por comprador y activaba RLS en lotes sin crear su política.<br><b>Criterio de cierre.</b> «Cada acceso de la matriz tiene política o control equivalente identificado, incluidos lotes y pedidos recibidos.»</p>
+    <p><b>Cómo lo solucionamos.</b> Activamos RLS en 11 tablas y escribimos 25 políticas por actor y operación:</p>
+    <ul>
+      <li>El <b>productor</b> ve y modifica los lotes de sus publicaciones, ve los pedidos que traen productos suyos (solo sus líneas) y registra los movimientos de su bodega.</li>
+      <li>El <b>comprador</b> crea sus pedidos, agrega líneas solo a ellos, los cancela y ve su pago. El catálogo activo es de lectura pública.</li>
+      <li>El <b>operador logístico</b> ve y actualiza los envíos que tiene asignados.</li>
+      <li><b>Soporte</b> no ve pedidos ni pagos, y la <b>administración</b> trabaja con su propio rol, <code>agroconnect_admin</code>.</li>
+    </ul>
+    <p>Cuando una política necesita mirar otra tabla, o un disparador tiene que mover el stock del productor mientras compra otra persona, esa parte corre en una función <code>SECURITY DEFINER</code> con <code>search_path</code> fijo. Así RLS protege los datos sin bloquear la reserva.</p>
+<pre class="codigo">-- security-rls-fix.sql y actualización 001 (extracto)
+CREATE POLICY productor_lotes ON lotes_perecederos FOR ALL TO agroconnect_app
+  USING (rls_owns_publication(id_publicacion));
+CREATE POLICY productor_pedidos_recibidos ON pedidos FOR SELECT TO agroconnect_app
+  USING (rls_receives_order(id_pedido));
+CREATE POLICY operador_envios ON envios FOR ALL TO agroconnect_app
+  USING (rls_is_carrier(id_transportista));
+CREATE POLICY comprador_detalle_insertar ON detalle_pedido FOR INSERT TO agroconnect_app
+  WITH CHECK (rls_owns_order(id_pedido));
+ALTER FUNCTION fn_validar_stock_pedido() SECURITY DEFINER SET search_path = public, pg_temp;</pre>
+    <figure>
+      <img src="capturas/05-politicas-rls.png" alt="Políticas RLS consultadas en Adminer">
+      <figcaption>Figura 5. Políticas RLS del esquema comercial en staging (consulta a <code>pg_policies</code>).</figcaption>
+    </figure>
+    <pre data-log="H05 · Lectura"></pre>
+    <pre data-log="H05 · Escritura"></pre>
+    <p class="ref"><code>database/commercial/security.sql</code>, <code>security-rls-fix.sql</code> y <code>actualizaciones/001_sincronizacion_y_redundancias.sql</code> · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/42af815">42af815</a>, <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/410edfb">410edfb</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8dc1f73">8dc1f73</a></p>
+  </div>
+
+  <!-- H06 -->
+  <div class="hallazgo">
+    <h2 id="h06"><span class="id">H06 ·</span> Seguridad con la cuenta real de la aplicación <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> Las políticas usan <code>app.current_user_id</code>, los roles estaban preparados sin aplicar y un contexto que quede en el pool puede exponer datos entre usuarios. El manual prescribe TLS y credenciales separadas.<br><b>Criterio de cierre.</b> «La evidencia muestra permisos positivos y negativos por perfil, incluida denegación de acceso financiero para soporte.»</p>
+    <p><b>Cómo lo solucionamos.</b> En staging creamos la cuenta con la que se conecta el API, <code>agroconnect_api</code>: tiene login y es miembro solo de <code>agroconnect_app</code>. Con esa cuenta, y siempre por TLS, comprobamos:</p>
+    <ul>
+      <li>La conexión usa TLS 1.3. Una conexión sin cifrar y una contraseña equivocada se rechazan.</li>
+      <li>La cuenta no es superusuario: no crea tablas ni roles, no lee <code>usuarios</code>, no toma el rol de administración y no puede desactivar RLS.</li>
+      <li>Cada perfil ve lo suyo y nada más: soporte no ve pagos y una sesión sin usuario no ve ninguna fila.</li>
+      <li>Cuando la misma conexión pasa de un comprador a otro, el segundo no ve nada del primero.</li>
+      <li>MongoDB rechaza conexiones sin TLS y no deja listar colecciones sin usuario.</li>
+    </ul>
+    <figure>
+      <img src="capturas/07-conexiones-tls.png" alt="Conexiones activas al staging con TLS">
+      <figcaption>Figura 6. Conexiones activas al PostgreSQL de staging: todas cifradas con TLS (consulta a <code>pg_stat_ssl</code>).</figcaption>
+    </figure>
+    <pre data-log="H06 · TLS"></pre>
+    <pre data-log="H06 · Pagos"></pre>
+    <p class="ref"><code>docker/staging/pg_hba.conf</code> y <code>docker-compose.staging.yml</code> · commit <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/9e7dbd2">9e7dbd2</a></p>
+  </div>
+
+  <!-- H07 -->
+  <div class="hallazgo">
+    <h2 id="h07"><span class="id">H07 ·</span> Pedidos, ítems y número de envíos <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> R09 exige al menos un ítem y R11 un envío por pedido confirmado, pero la FK permitía un pedido sin ítems y el <code>UNIQUE</code> del envío limitaba a uno los despachos.<br><b>Criterio de cierre.</b> «Se aprueban y prueban pedido vacío, dos productores y confirmación con el número de envíos acordado.»</p>
+    <p><b>Cómo lo solucionamos.</b> Un pedido puede tener varios envíos, uno por productor, porque cada finca despacha desde su sitio; por eso se quitó el <code>UNIQUE</code> de <code>envios.id_pedido</code>. Un disparador no deja que un pedido quede aceptado, enviado o entregado sin líneas, ni al crearlo ni al cambiar su estado.</p>
+<pre class="codigo">-- integrity.sql (extracto)
+IF NEW.estado IN ('aceptado','enviado','entregado')
+   AND NOT EXISTS (SELECT 1 FROM detalle_pedido WHERE id_pedido = NEW.id_pedido) THEN
+  RAISE EXCEPTION 'El pedido % no puede quedar en estado % sin ítems', NEW.id_pedido, NEW.estado;
+END IF;
+CREATE TRIGGER tg_validar_pedido_con_items BEFORE INSERT OR UPDATE OF estado ON pedidos ...</pre>
+    <pre data-log="H07 ·"></pre>
+    <p class="ref"><code>database/commercial/integrity.sql</code> · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/4efa3d1">4efa3d1</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/03b5e56">03b5e56</a></p>
+  </div>
+
+  <!-- H08 -->
+  <div class="hallazgo">
+    <h2 id="h08"><span class="id">H08 ·</span> Unicidad del detalle y datos derivados <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El análisis de 2FN invocaba la unicidad de <code>(id_pedido, id_publicacion)</code>, pero el DDL no la declaraba; la sección 3.2 mezclaba documentos de MongoDB con ejemplos de JSONB y no decía qué cobertura prevalecía entre el JSONB y <code>zonas_cobertura</code>.<br><b>Criterio de cierre.</b> «El análisis identifica claves verificables y cada redundancia tiene fuente y regla de mantenimiento.»</p>
+    <p><b>Cómo lo solucionamos.</b></p>
+    <ul>
+      <li>Un pedido tiene una sola línea por publicación: la restricción <code>uq_detalle_pedido_publicacion</code> lo hace cumplir.</li>
+      <li>Reescribimos el análisis de 2FN con esa clave candidata y sacamos de la sección 3.2 los documentos de MongoDB (anexo C).</li>
+      <li>Cada dato que se repite tiene ahora una sola fuente y una regla que lo mantiene, como muestra la tabla.</li>
+    </ul>
+    <table>
+      <thead><tr><th style="width:28%">Dato</th><th style="width:28%">Fuente</th><th>Regla de mantenimiento</th></tr></thead>
+      <tbody>
+        <tr><td>Cobertura del transportista</td><td><code>zonas_cobertura</code></td><td>Única fuente; se eliminó el JSONB <code>transportistas.zona_cobertura</code></td></tr>
+        <tr><td><code>pedidos.total</code></td><td><code>detalle_pedido.subtotal</code></td><td>Disparador <code>tg_recalcular_total_pedido</code></td></tr>
+        <tr><td><code>detalle_pedido.subtotal</code></td><td>cantidad × precio unitario</td><td>Columna generada</td></tr>
+        <tr><td><code>inventario.stock_actual</code></td><td><code>movimientos_inventario</code></td><td>Disparador; los movimientos no se editan ni se borran</td></tr>
+        <tr><td><code>publicaciones.cantidad_disponible</code></td><td>Reservas y cancelaciones</td><td>Saldo de venta: solo lo cambian la reserva y su liberación (H09)</td></tr>
+        <tr><td>Eventos en MongoDB</td><td><code>sync_events</code> en PostgreSQL</td><td>Conciliación con <code>reconciliar-sync.sh</code> (H12)</td></tr>
+      </tbody>
+    </table>
+    <pre data-log="H08 ·"></pre>
+    <figure>
+      <img src="capturas/06-restricciones.png" alt="Restricciones de tablas clave en Adminer">
+      <figcaption>Figura 7. Restricciones de <code>detalle_pedido</code>, <code>lotes_perecederos</code>, <code>transacciones_pago</code> y <code>zonas_cobertura</code> en staging.</figcaption>
+    </figure>
+    <p class="ref"><code>database/commercial/schema.sql</code> (línea 199) y actualización 001 · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/4efa3d1">4efa3d1</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8dc1f73">8dc1f73</a> · decisión en ADR-030</p>
+  </div>
+
+  <!-- H09 -->
+  <div class="hallazgo">
+    <h2 id="h09"><span class="id">H09 ·</span> Reserva de stock con pedidos simultáneos <span class="marca">Crítica · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> <code>fn_validar_stock_pedido</code> leía la cantidad disponible, pero no reservaba ni descontaba: dos compras simultáneas podían aceptar las mismas unidades.<br><b>Criterio de cierre.</b> «Dos pedidos simultáneos de siete sobre un saldo de diez permiten una sola reserva y la cancelación devuelve el saldo una sola vez.»</p>
+    <p><b>Cómo lo solucionamos.</b> El saldo de venta es <code>publicaciones.cantidad_disponible</code>. La validación y el descuento son una sola sentencia <code>UPDATE</code> con la condición <code>cantidad_disponible &gt;= cantidad</code>. Si dos pedidos llegan al mismo tiempo, PostgreSQL bloquea la fila: el segundo espera, vuelve a evaluar con el saldo nuevo y falla. Al cancelar, un disparador devuelve las unidades y marca la línea como liberada para no devolverlas dos veces.</p>
+<pre class="codigo">-- security.sql, función fn_validar_stock_pedido (extracto)
+UPDATE publicaciones
+SET cantidad_disponible = cantidad_disponible - NEW.cantidad
+WHERE id_publicacion = NEW.id_publicacion
+  AND cantidad_disponible &gt;= NEW.cantidad;
+IF NOT FOUND THEN
+  RAISE EXCEPTION 'Stock insuficiente para la publicación %. Solicitado: %', ...;
+END IF;</pre>
+    <p>La prueba usa dos sesiones reales. La primera reserva 7 unidades y deja la transacción abierta 3 segundos; la segunda intenta lo mismo un segundo después, espera y recibe el rechazo apenas la primera confirma (las horas están en UTC). La compra y la cancelación con el rol del comprador están en H05.</p>
+    <pre data-log="3. H09"></pre>
+    <p class="ref"><code>database/commercial/security.sql</code> e <code>integrity.sql</code> · commit <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/4efa3d1">4efa3d1</a></p>
+  </div>
+
+  <!-- H10 -->
+  <div class="hallazgo">
+    <h2 id="h10"><span class="id">H10 ·</span> Restricciones y disparadores <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El manual separaba restricciones y disparadores del DDL base; se podía desplegar un esquema sin los controles de lotes, pagos o pedidos.<br><b>Criterio de cierre.</b> «El catálogo y los resultados acreditan cada restricción, incluida cantidad de lote y fechas de pago.»</p>
+    <p><b>Cómo lo solucionamos.</b> La instalación aplica todo en un orden fijo y la comprobamos en una base vacía: 101 restricciones (27 PK, 30 FK, 17 UNIQUE y 27 CHECK; dos son de la tabla <code>spatial_ref_sys</code> de PostGIS) y 13 disparadores. Después intentamos romper cada tipo con datos inválidos, incluidos los dos casos que pidió la auditoría (un lote con más disponible que lo cosechado y un pago confirmado antes de iniciarse). La base rechazó las diez operaciones, y al borrar un pedido su detalle se eliminó en cascada y el saldo volvió. En el API, la prueba <code>dataConstraints.e2e.test.ts</code> revisa PK, FK y CHECK en cada pull request.</p>
+    <pre data-log="H10 ·"></pre>
+    <p class="ref"><code>database/commercial/schema.sql</code>, <code>security.sql</code> e <code>integrity.sql</code> · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/4efa3d1">4efa3d1</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/b167573">b167573</a></p>
+  </div>
+
+  <!-- H11 -->
+  <div class="hallazgo">
+    <h2 id="h11"><span class="id">H11 ·</span> Índices y planes de consulta <span class="marca">Media · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El email tenía <code>UNIQUE</code> y además un índice propio, y los <code>EXPLAIN</code> eran del Pad. El rendimiento del catálogo comercial no tenía evidencia.<br><b>Criterio de cierre.</b> «Se registran planes y tiempos antes y después con metas acordadas y justificación de índices.»</p>
+    <p><b>Cómo lo solucionamos.</b> Cargamos el volumen esperado para el primer año: 2.000 productores, 8.000 compradores, 40.000 publicaciones, 150.000 pedidos (el comprador más activo tiene 7.414), 80.000 lotes y 1.500 zonas de cobertura. Medimos ocho consultas prioritarias 30 veces cada una, con los índices de la línea base y con los de la actualización 001. La meta es un p95 de 50 ms o menos.</p>
+    <table>
+      <thead><tr><th style="width:30%">Consulta</th><th>Plan después de la actualización</th><th class="num" style="width:12%">p95 antes</th><th class="num" style="width:12%">p95 después</th></tr></thead>
+      <tbody>
+        <tr><td>Q1 Catálogo por producto</td><td>Index Scan <code>idx_publicaciones_producto_activas</code> (antes: lectura completa)</td><td class="num">2,758 ms</td><td class="num">0,132 ms</td></tr>
+        <tr><td>Q2 Panel del productor</td><td>Bitmap <code>idx_publicaciones_actor_estado_fecha</code></td><td class="num">0,101 ms</td><td class="num">0,565 ms</td></tr>
+        <tr><td>Q3 Historial del comprador</td><td>Index Scan <code>idx_pedidos_comprador</code></td><td class="num">0,070 ms</td><td class="num">0,114 ms</td></tr>
+        <tr><td>Q4 Pendientes del comprador</td><td>Index Scan <code>idx_pedidos_comprador_estado_fecha</code></td><td class="num">0,083 ms</td><td class="num">0,158 ms</td></tr>
+        <tr><td>Q5 Lotes por vencimiento</td><td>Index Scan <code>idx_lotes_publicacion_vencimiento</code></td><td class="num">0,053 ms</td><td class="num">0,089 ms</td></tr>
+        <tr><td>Q6 Cobertura de un punto</td><td>Index Scan GiST <code>idx_zonas_cobertura_geo</code></td><td class="num">0,727 ms</td><td class="num">1,120 ms</td></tr>
+        <tr><td>Q7 Productores en el mapa</td><td>Bitmap <code>idx_usuarios_geo</code></td><td class="num">0,085 ms</td><td class="num">0,136 ms</td></tr>
+        <tr><td>Q8 Cola de despacho</td><td>Index Scan <code>idx_pedidos_estado_fecha</code> (antes: bitmap y ordenamiento)</td><td class="num">4,846 ms</td><td class="num">0,136 ms</td></tr>
+      </tbody>
+    </table>
+    <p>Las ocho consultas cumplen la meta con margen. Q1 y Q8 eran las únicas que leían de más y bajaron de 2,8 y 4,8 ms a 0,13 ms. Las diferencias de décimas de milisegundo en las demás son variación normal entre corridas. Cada índice que queda está justificado por una consulta o por una FK. Quitamos los que repetían el comienzo de otro índice compuesto (<code>idx_publicaciones_usuario</code>, <code>idx_lotes_publicacion</code>, <code>idx_detalle_pedido</code> e <code>idx_pedidos_estado</code>), el de estado de publicaciones («activo» es casi todo el catálogo) y el índice propio del email, porque la restricción <code>UNIQUE</code> ya crea uno.</p>
+    <pre data-log="H11 · Índices"></pre>
+    <p class="ref">Actualización 001 · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/6f62169">6f62169</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8dc1f73">8dc1f73</a> · medición completa en el anexo A, sección 5</p>
+  </div>
+
+  <!-- H12 -->
+  <div class="hallazgo">
+    <h2 id="h12"><span class="id">H12 ·</span> Sincronización de cambios sin conexión <span class="marca">Crítica · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El manual usaba LWW comparando la hora del celular con <code>updated_at</code>. Un reloj desfasado o un fallo entre motores podía dejar cambios sobrescritos o inconsistentes.<br><b>Criterio de cierre.</b> «Repetir eventos, alterar su orden, desfasar el reloj e interrumpir una escritura produce el resultado acordado.»</p>
+    <p><b>Cómo lo solucionamos.</b></p>
+    <ul>
+      <li><b>Versión por entidad.</b> Publicación, lote y pedido llevan <code>sync_version</code>, que sube con cada cambio. El cliente manda un <code>uuid_local</code> y la versión que conoce; el servidor responde <code>APPLIED</code>, <code>DUPLICATE</code>, <code>CONFLICT</code> o <code>NOT_FOUND</code>. La hora del celular no decide el orden.</li>
+      <li><b>Inventario por movimientos.</b> Se sincronizan entradas y salidas, no el saldo, y el mismo <code>uuid_local</code> nunca se aplica dos veces.</li>
+      <li><b>Orden de confirmación.</b> PostgreSQL guarda el cambio y su evento en la misma transacción; después <code>reconciliar-sync.sh</code> pasa el evento a MongoDB. Si los dos motores no coinciden, manda PostgreSQL.</li>
+    </ul>
+    <pre data-log="H12 · Sinc"></pre>
+    <pre data-log="H12 · Conc"></pre>
+    <figure>
+      <img src="capturas/08-version-y-eventos.png" alt="Versión del esquema y eventos de sincronización en Adminer">
+      <figcaption>Figura 8. Versión del esquema y eventos de sincronización en staging, con la hora en que pasaron a MongoDB.</figcaption>
+    </figure>
+    <p class="ref"><code>database/commercial/sync.sql</code>, actualización 001 y <code>reconciliar-sync.sh</code> · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/b4cd572">b4cd572</a>, <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8dc1f73">8dc1f73</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8e54092">8e54092</a></p>
+  </div>
+
+  <!-- H13 -->
+  <div class="hallazgo">
+    <h2 id="h13"><span class="id">H13 ·</span> Mensajes y notificaciones en MongoDB <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El índice único sobre <code>mensajes.uuid_local</code> era multikey: distingue documentos, pero admite repeticiones dentro del mismo arreglo; además el inicializador no tenía validadores.<br><b>Criterio de cierre.</b> «Se prueba el mismo UUID dentro y entre documentos, y la expiración eventual de fechas BSON.»</p>
+    <p><b>Cómo lo solucionamos.</b></p>
+    <ul>
+      <li>Los mensajes viven en su propia colección, con un índice único <code>(conversacion_id, uuid_local)</code>: un reintento no duplica el mensaje en la conversación y el mismo uuid sí puede existir en otra.</li>
+      <li>El validador de <code>conversaciones</code> rechaza guardar mensajes adentro, así que no hay otra ruta sin deduplicación.</li>
+      <li>Las colecciones validan tipos con <code>$jsonSchema</code> y las fechas deben ser de tipo <code>date</code>. <code>logs_actividad</code> es la excepción: es una serie temporal y MongoDB no admite validadores en ellas.</li>
+      <li><code>notificaciones</code> tiene un índice TTL. En la prueba, una notificación vencida se borró sola en la siguiente pasada del monitor de MongoDB, que corre cada 60 segundos.</li>
+    </ul>
+    <pre data-log="4. MongoDB|H13 · Dedup|H13 · Expir"></pre>
+    <p class="ref"><code>database/commercial/mongo-init.js</code> · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/64c98dc">64c98dc</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/7193bc2">7193bc2</a></p>
+  </div>
+
+  <!-- H14 -->
+  <div class="hallazgo">
+    <h2 id="h14"><span class="id">H14 ·</span> Registro de auditoría inmutable <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> La matriz promete auditoría inmutable, pero <code>logs_actividad</code> solo define retención; un cambio de permiso, pago o stock podía quedar sin evidencia confiable.<br><b>Criterio de cierre.</b> «Un cambio sensible puede reconstruirse y los roles ordinarios carecen de permiso para modificar su registro.»</p>
+    <p><b>Cómo lo solucionamos.</b> Separamos dos cosas. <code>logs_actividad</code> (MongoDB) es una bitácora de actividad con 365 días de retención. La evidencia de auditoría vive en PostgreSQL, en la tabla <code>audit_events</code> del API: guarda actor, rol, acción, entidad, el valor anterior, el nuevo y el identificador de la petición. Se escribe en la misma transacción del cambio y un disparador rechaza cualquier <code>UPDATE</code> o <code>DELETE</code>, venga del rol que venga. En el esquema comercial, los cambios de stock y de bodega también quedan trazados: los movimientos no se pueden editar (H08).</p>
+<pre class="codigo">-- migración 20261127050630_add_audit_events (extracto)
+CREATE TRIGGER audit_events_append_only
+BEFORE UPDATE OR DELETE ON "audit_events"
+FOR EACH ROW EXECUTE FUNCTION prevent_audit_event_mutation();  -- 'audit_events es append-only'</pre>
+    <pre data-log="H14 ·"></pre>
+    <table>
+      <thead><tr><th style="width:46%">Prueba automática del API</th><th style="width:27%">Archivo</th><th>Qué comprueba</th></tr></thead>
+      <tbody>
+        <tr><td>cambia el estado, invalida el access token y revoca los refresh tokens</td><td><code>adminUsers.e2e.test.ts</code></td><td>El evento guarda el estado anterior y el nuevo</td></tr>
+        <tr><td>exige perfil antes de cambiar a un rol que lo requiere</td><td><code>adminUsers.e2e.test.ts</code></td><td>El evento guarda el rol anterior y el nuevo</td></tr>
+        <tr><td>impide modificar o borrar eventos de auditoría</td><td><code>adminUsers.e2e.test.ts</code></td><td>Modificar y borrar fallan</td></tr>
+        <tr><td>protege audit_events contra mutaciones</td><td><code>dataConstraints.e2e.test.ts</code></td><td>Se puede crear un evento, pero no cambiarlo</td></tr>
+      </tbody>
+    </table>
+    <p class="ref">Migración <code>apps/api/prisma/migrations/20261127050630_add_audit_events</code> · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/f9accc4">f9accc4</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/b167573">b167573</a> · <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/111">PR #111</a></p>
+  </div>
+
+  <!-- H15 -->
+  <div class="hallazgo">
+    <h2 id="h15"><span class="id">H15 ·</span> Migraciones con datos existentes <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> Solo estaban verificadas las migraciones 001 a 003 del Pad; una actualización podía perder cambios pendientes de clientes sin conexión o dejar contratos incompatibles.<br><b>Criterio de cierre.</b> «Una migración con datos pendientes conserva filas, referencias y eventos, incluso tras un fallo recuperable.»</p>
+    <p><b>Cómo lo solucionamos.</b> Los cambios del esquema comercial ahora son actualizaciones numeradas que corren en una sola transacción y registran su número en <code>esquema_version</code>. La ensayamos así:</p>
+    <ol>
+      <li>Instalamos la línea base y cargamos datos y eventos pendientes de clientes sin conexión.</li>
+      <li>Aplicamos la actualización 001 con una falla provocada al final, cuando ya había hecho todos sus cambios. Todo se deshizo y la base quedó idéntica: mismas filas y mismas huellas MD5 de los datos.</li>
+      <li>La aplicamos otra vez sin falla. Se conservaron las filas, las referencias y los eventos; los pendientes siguen en cola y las versiones de sincronización no cambiaron.</li>
+      <li>Un cliente con la función de sincronización anterior siguió funcionando, y aplicar la actualización dos veces se rechaza.</li>
+    </ol>
+    <p>El API se instala desde cero con sus 13 migraciones de Prisma y <code>prisma migrate status</code> no muestra diferencias. La aplicación todavía no guarda datos de negocio en el dispositivo (la PWA solo guarda archivos estáticos), así que no hay una base local que migrar; cuando exista, usará la misma cola con <code>uuid_local</code> y versión de H12.</p>
+    <pre data-log="6. H15"></pre>
+    <p class="ref"><code>database/commercial/actualizaciones/</code> y <code>scripts/db-clean-install.sh</code> · commits <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/ae1fedb">ae1fedb</a> y <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8dc1f73">8dc1f73</a></p>
+  </div>
+
+  <!-- H16 -->
+  <div class="hallazgo">
+    <h2 id="h16"><span class="id">H16 ·</span> Respaldos y restauración coordinada <span class="marca">Alta · <span class="estado cerrado">Corregido</span></span></h2>
+    <p class="auditoria"><b>Qué encontró la auditoría.</b> El manual prescribe respaldos diarios con 30 días de retención, pero la restauración estaba pendiente y no había RPO ni RTO aprobados.<br><b>Criterio de cierre.</b> «El acta registra tiempos, comprobaciones de consistencia y cumplimiento de RPO y RTO.»</p>
+    <p><b>Cómo lo solucionamos.</b> El staging tiene dos contenedores de respaldo que corren cada 24 horas: uno guarda la base de PostgreSQL y sus roles y el otro guarda MongoDB. Borran lo que pasa de 30 días y dejan la huella SHA-256 de cada archivo. El RPO es de 24 horas y el RTO de 4 horas (ADR-028). Hicimos un simulacro en un ambiente aislado y tomamos los dos respaldos en momentos distintos a propósito, que es el riesgo que señaló la auditoría.</p>
+    <table>
+      <thead><tr><th style="width:5%">Paso</th><th>Acta del simulacro (30/11/2026)</th><th style="width:22%">Resultado</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Respaldo de MongoDB</td><td>Listo, SHA-256 verificado</td></tr>
+        <tr><td>2</td><td>Llega un cambio nuevo a PostgreSQL y pasa a MongoDB</td><td>El respaldo de MongoDB queda un evento atrás</td></tr>
+        <tr><td>3</td><td>Respaldo de PostgreSQL (base y roles); la retención borra un respaldo de 31 días y deja uno de 29</td><td>Listo, SHA-256 verificado</td></tr>
+        <tr><td>4</td><td>Restauración de los dos motores en una red interna, sin puertos publicados</td><td>Sin errores</td></tr>
+        <tr><td>5</td><td>Filas tabla por tabla, original contra copia</td><td>Iguales en las 27 tablas</td></tr>
+        <tr><td>6</td><td>Eventos de PostgreSQL contra MongoDB</td><td>4 contra 3: se detecta el desfase</td></tr>
+        <tr><td>7</td><td>Conciliación completa</td><td>4 y 4, sin pérdida</td></tr>
+        <tr><td>8</td><td>Saldo de bodega y acceso de la cuenta de la API en la copia</td><td>Correctos</td></tr>
+        <tr><td>—</td><td>Tiempo total de recuperación (RTO medido)</td><td><b>11,6 s</b> contra 4 h</td></tr>
+        <tr><td>—</td><td>Pérdida de datos (RPO)</td><td>0 eventos; respaldo cada 24 h</td></tr>
+      </tbody>
+    </table>
+    <pre data-log="9. H16" data-quitar="^   (MongoDB de staging|primer respaldo|se dejan)"></pre>
+    <p class="ref"><code>docker/staging/respaldo-postgres.sh</code>, <code>respaldo-mongo.sh</code> y <code>docker-compose.staging.yml</code> · commit <a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/9e7dbd2">9e7dbd2</a></p>
+  </div>
+</section>
+
+<!-- ======================================================================= -->
+<section class="seccion nueva-pagina">
+  <h1 id="refs">Referencias</h1>
+  <p style="text-align:left">Equipo AgroConnect. (2026). <i>AgroConnect</i> [Repositorio de código fuente]. GitHub. https://github.com/AgroConnect-superapp-fp/AgroConnect</p>
+  <p style="text-align:left">Equipo AgroConnect. (2026). <i>PT-MCBD-01 Manual de Configuración Base de Datos</i>. Notion. https://app.notion.com/p/PT-MCBD-01-Manual-de-Configuraci-n-Base-de-Datos-367bdc33f2948041b555dedfb44bdf63</p>
+  <p style="text-align:left">Murillo Garcia, J. S., Becerra, V., Huertas, M. F., Valencia, J. C. y Arcila, V. (2026). <i>AgroConnect: Informe de auditoría documental de bases de datos</i> [Informe de auditoría]. Servicio Nacional de Aprendizaje (SENA).</p>
+  <p style="text-align:left">MongoDB. (s. f.). <i>Multikey indexes</i>. MongoDB Manual v7.0. https://www.mongodb.com/docs/v7.0/core/indexes/index-types/index-multikey/</p>
+  <p style="text-align:left">MongoDB. (s. f.). <i>Schema validation</i>. MongoDB Manual v7.0. https://www.mongodb.com/docs/v7.0/core/schema-validation/</p>
+  <p style="text-align:left">PostgreSQL Global Development Group. (s. f.). <i>Row security policies</i>. PostgreSQL 16 Documentation. https://www.postgresql.org/docs/16/ddl-rowsecurity.html</p>
+  <p style="text-align:left">PostgreSQL Global Development Group. (s. f.). <i>Transaction isolation</i>. PostgreSQL 16 Documentation. https://www.postgresql.org/docs/16/transaction-iso.html</p>
+  <p style="text-align:left">PostgreSQL Global Development Group. (s. f.). <i>Using EXPLAIN</i>. PostgreSQL 16 Documentation. https://www.postgresql.org/docs/16/using-explain.html</p>
+  <p style="text-align:left">PostgreSQL Global Development Group. (s. f.). <i>Backup and restore</i>. PostgreSQL 16 Documentation. https://www.postgresql.org/docs/16/backup.html</p>
+</section>
+
+<!-- ======================================================================= -->
+<section class="seccion nueva-pagina">
+  <h1 id="anexo-a">Anexo A. Registro completo de la verificación</h1>
+  <p>Salida completa de <code>verificar-cierre.sh</code> sobre el commit <code data-resumen="commit"></code>, sin cortes. Es el mismo contenido del archivo <code>docs/evidencias/2026-11-30/verificacion-2026-11-30.log</code> del repositorio. Las horas de las sesiones S1 y S2 están en UTC.</p>
+  <pre class="registro" data-log="*"></pre>
+</section>
+
+<!-- ======================================================================= -->
+<section class="seccion nueva-pagina">
+  <h1 id="anexo-b">Anexo B. Cambios en el repositorio</h1>
+  <p>Todos los enlaces abren el repositorio público. Las horas son de Colombia.</p>
+  <table>
+    <thead><tr><th style="width:11%">Commit</th><th style="width:14%">Fecha</th><th>Qué cambió</th><th style="width:18%">Hallazgos</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/f9accc4">f9accc4</a></td><td>27/11 00:33</td><td><code>audit_events</code> inmutable, matriz de aceptación por capas, ficha de ambientes y ADR 026 a 029</td><td>H01, H03, H14, H16</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/b167573">b167573</a></td><td>27/11 06:49</td><td>Pruebas E2E de restricciones e inmutabilidad de la auditoría</td><td>H10, H14</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/4efa3d1">4efa3d1</a></td><td>27/11 07:15</td><td>Esquema comercial: 24 tablas, RLS, reserva de stock, integridad y MongoDB</td><td>H02, H04, H05, H07 a H10, H13</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/42af815">42af815</a></td><td>27/11 07:16</td><td>Políticas RLS sin recursión y políticas financieras</td><td>H05, H06</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/92105b6">92105b6</a></td><td>27/11 07:32</td><td>Índices compuestos de las consultas comerciales</td><td>H11</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/ae1fedb">ae1fedb</a></td><td>27/11 08:16</td><td>Instalación limpia, respaldo y restauración del API</td><td>H03, H15, H16</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/b4cd572">b4cd572</a></td><td>27/11 08:26</td><td>Sincronización con versión del servidor</td><td>H12</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/410edfb">410edfb</a></td><td>30/11 11:23</td><td>Política del operador logístico y de pagos sin usuario en la sesión</td><td>H05, H06</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/64c98dc">64c98dc</a></td><td>30/11 11:23</td><td><code>logs_actividad</code> compatible con MongoDB 8</td><td>H13</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/03b5e56">03b5e56</a></td><td>30/11 11:29</td><td>Regla de ítems también al crear el pedido</td><td>H07</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/6f62169">6f62169</a></td><td>30/11 11:29</td><td>Índice duplicado de <code>usuarios.email</code></td><td>H11</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8dc1f73">8dc1f73</a></td><td>30/11 16:01</td><td>Actualización 001: escritura con el rol de la aplicación, fuente única, índices medidos y sincronización por entidad</td><td>H05, H08, H09, H11, H12, H15</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/8e54092">8e54092</a></td><td>30/11 16:01</td><td>Conciliación de eventos con MongoDB</td><td>H12, H16</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/7193bc2">7193bc2</a></td><td>30/11 16:01</td><td>Conversaciones sin mensajes embebidos</td><td>H13</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/9e7dbd2">9e7dbd2</a></td><td>30/11 16:01</td><td>Staging en Docker con TLS y respaldos programados</td><td>H03, H06, H16</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/d2c215e">d2c215e</a></td><td>30/11 16:01</td><td>Verificación completa de los criterios de cierre</td><td>H01 a H16</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/commit/b8aaf2a">b8aaf2a</a></td><td>30/11 16:01</td><td>ADR-030 y texto corregido del manual</td><td>H02, H04, H08, H12</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th style="width:11%">PR</th><th>Contenido</th><th style="width:28%">Estado</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/111">#111</a></td><td>Auditoría inmutable y esquema comercial</td><td>Fusionado en <code>develop</code> el 27/11</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/113">#113</a></td><td>Paso de <code>develop</code> a <code>main</code></td><td>Fusionado en <code>main</code> el 27/11</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/115">#115</a></td><td>Políticas, MongoDB, pedidos, índice de email y verificación</td><td>Fusionado en <code>develop</code> el 30/11</td></tr>
+      <tr><td><a href="https://github.com/AgroConnect-superapp-fp/AgroConnect/pull/121">#121</a></td><td>Actualización 001, conciliación, staging, verificación y documentación</td><td>Fusionado en <code>develop</code> el 30/11</td></tr>
+    </tbody>
+  </table>
+  <figure>
+    <img src="capturas/09-commit.png" alt="Commit de la actualización 001 en GitHub">
+    <figcaption>Figura 9. Commit 8dc1f73 en GitHub: la actualización 001 del esquema comercial.</figcaption>
+  </figure>
+</section>
+
+<!-- ======================================================================= -->
+<section class="seccion nueva-pagina">
+  <h1 id="anexo-c">Anexo C. Texto corregido del manual PT-MCBD-01</h1>
+  <h2>C.1 Relaciones R19 y R21 (sección 3.1)</h2>
+  <table>
+    <thead><tr><th style="width:9%">Relación</th><th style="width:20%">Origen y destino</th><th style="width:32%">FK</th><th>Ruta indirecta</th></tr></thead>
+    <tbody>
+      <tr><td>R19</td><td><code>transportistas</code> 1:N <code>zonas_cobertura</code></td><td><code>zonas_cobertura.id_transportista</code></td><td><code>usuarios</code> 1:1 <code>transportistas</code> 1:N <code>zonas_cobertura</code>, con línea punteada en el MER</td></tr>
+      <tr><td>R21</td><td><code>publicaciones</code> 1:N <code>lotes_perecederos</code></td><td><code>lotes_perecederos.id_publicacion</code></td><td><code>productos</code> 1:N <code>publicaciones</code> 1:N <code>lotes_perecederos</code>; el producto es el catálogo y la publicación la oferta</td></tr>
+    </tbody>
+  </table>
+  <h2>C.2 Normalización de detalle_pedido (sección 3.2)</h2>
+  <p>La llave primaria es <code>id_detalle</code> y la llave candidata es <code>(id_pedido, id_publicacion)</code>, declarada como <code>UNIQUE</code>. Los atributos no clave (<code>cantidad</code>, <code>precio_unitario</code>, <code>subtotal</code> y <code>stock_liberado</code>) dependen de la llave completa: ninguno depende solo del pedido (la fecha y el comprador están en <code>pedidos</code>) ni solo de la publicación (el productor y la descripción están en <code>publicaciones</code>). Por eso la tabla cumple la 2FN. <code>subtotal</code> es una columna generada y <code>precio_unitario</code> guarda el precio pactado al comprar, que no cambia aunque después cambie el precio de la publicación.</p>
+  <p>Los ejemplos de JSONB de la sección son solo de PostgreSQL: <code>productos.metadatos</code>, <code>transacciones_pago.metadatos_pasarela</code> y <code>sync_events.payload</code>. Los documentos de MongoDB se describen en la sección 8.2.</p>
+  <h2>C.3 Diccionario de usuarios (secciones 4.2 y 6.5)</h2>
+  <table>
+    <thead><tr><th style="width:24%">Concepto (MER)</th><th style="width:30%">Columna física</th><th style="width:18%">Tipo</th><th>Regla</th></tr></thead>
+    <tbody>
+      <tr><td>Ubicación (<code>ubicacion_geo</code>)</td><td><code>latitud</code>, <code>longitud</code></td><td>NUMERIC(9,6)</td><td>Opcionales; índice <code>idx_usuarios_geo</code> para el mapa</td></tr>
+      <tr><td>Consentimiento de datos</td><td><code>consentimiento_datos</code></td><td>BOOLEAN</td><td>Obligatorio en TRUE (<code>chk_consentimiento</code>)</td></tr>
+      <tr><td>Fecha del consentimiento</td><td><code>fecha_consentimiento</code></td><td>TIMESTAMPTZ</td><td>La registra la aplicación al aceptar</td></tr>
+      <tr><td>Versión de la política</td><td><code>version_politica_aceptada</code></td><td>VARCHAR(10)</td><td>Versión aceptada por la persona</td></tr>
+      <tr><td>Consentimiento comercial</td><td><code>consentimiento_marketing</code></td><td>BOOLEAN</td><td>Opcional, FALSE por defecto</td></tr>
+    </tbody>
+  </table>
+  <p>Los cinco campos se crean dentro de <code>CREATE TABLE usuarios</code>; la sección 6.5 ya no lleva un <code>ALTER</code> aparte.</p>
+  <h2>C.4 Sincronización, MongoDB y respaldos (secciones 6.4, 8.2, 9.5 y 10)</h2>
+  <ul>
+    <li>Publicación, lote y pedido se sincronizan con <code>uuid_local</code> y la versión del servidor; el inventario, con movimientos. PostgreSQL confirma primero y la conciliación pasa los eventos a MongoDB.</li>
+    <li><code>mensajes</code> tiene un índice único <code>(conversacion_id, uuid_local)</code>; <code>conversaciones</code> no guarda mensajes adentro; <code>notificaciones</code> expira por TTL sobre una fecha de tipo <code>date</code>.</li>
+    <li>Respaldo diario de PostgreSQL (base y roles) y de MongoDB, 30 días de retención, RPO 24 h y RTO 4 h, con simulacro de restauración coordinada.</li>
+  </ul>
+</section>
+
+<!-- ======================================================================= -->
+<section class="seccion compacta">
+  <h1 id="anexo-d">Anexo D. Glosario</h1>
+  <table>
+    <thead><tr><th style="width:24%">Término</th><th>Significado en este informe</th></tr></thead>
+    <tbody>
+      <tr><td>RLS</td><td>Seguridad por fila de PostgreSQL. Cada política decide qué filas ve o modifica un rol.</td></tr>
+      <tr><td>SECURITY DEFINER</td><td>Función que corre con los permisos de su dueño, con <code>search_path</code> fijo.</td></tr>
+      <tr><td>Staging</td><td>Ambiente de prueba con la misma configuración de producción.</td></tr>
+      <tr><td>TTL</td><td>Índice de MongoDB que borra un documento cuando vence la fecha indicada.</td></tr>
+      <tr><td>p95</td><td>Tiempo por debajo del cual quedan 95 de cada 100 ejecuciones de una consulta.</td></tr>
+      <tr><td>RPO y RTO</td><td>Datos que se aceptan perder (RPO) y tiempo máximo para volver a operar (RTO) tras una falla.</td></tr>
+    </tbody>
+  </table>
+  <p class="fin">Fin del informe · 30/11/2026</p>
+</section>
+
+</body>
+</html>

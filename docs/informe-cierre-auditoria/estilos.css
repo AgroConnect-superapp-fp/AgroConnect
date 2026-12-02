@@ -1,0 +1,452 @@
+/* Estilos del informe de cierre de auditoría (mismo diseño de los informes del proyecto). */
+:root {
+  --verde-sena: #39a900;
+  --verde: #1d5e2a;
+  --verde-oscuro: #143d23;
+  --verde-noche: #0f2c1a;
+  --verde-claro: #2c7a1b;
+  --tinta: #1b2a22;
+  --gris: #5e7667;
+  --gris-claro: #6a8072;
+  --borde: #cfe2d6;
+  --linea: #dfe9e2;
+  --cebra: #f4faf6;
+  --codigo: #edf6f0;
+  --naranja: #f9a825;
+  --rojo: #a12a1c;
+}
+
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  margin: 0;
+  font-family: "Inter", sans-serif;
+  font-size: 9.6pt;
+  line-height: 1.55;
+  color: var(--tinta);
+  font-feature-settings: "tnum" 0;
+}
+
+/* ---------- Página de contenido ---------- */
+.indice {
+  break-after: page;
+}
+
+.antetitulo {
+  font-size: 8.6pt;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--verde-claro);
+  margin: 6mm 0 3mm;
+}
+
+.indice h1.titulo-indice {
+  font-size: 27pt;
+  font-weight: 400;
+  color: var(--verde-noche);
+  border: 0;
+  margin: 0 0 2mm;
+  padding: 0;
+  letter-spacing: -0.01em;
+}
+
+.serif {
+  font-family: "Liberation Serif", "Times New Roman", serif;
+}
+
+.indice .bajada {
+  font-size: 13pt;
+  line-height: 1.4;
+  color: var(--gris);
+  max-width: 150mm;
+  margin: 0 0 9mm;
+  text-align: left;
+  hyphens: manual;
+}
+
+.toc {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 0.7pt solid #4b5d52;
+}
+
+.toc li {
+  display: flex;
+  align-items: baseline;
+  gap: 2.5mm;
+  padding: 2.55mm 0;
+  border-bottom: 0.6pt solid var(--linea);
+  font-size: 10.2pt;
+  font-weight: 500;
+}
+
+.toc li .relleno {
+  flex: 1;
+  border-bottom: 0.8pt dotted #9fb5a6;
+  transform: translateY(-1mm);
+}
+
+.toc li .num {
+  font-weight: 700;
+  color: var(--verde);
+  min-width: 8mm;
+  text-align: right;
+}
+
+.toc li.sub {
+  font-size: 9pt;
+  font-weight: 400;
+  padding: 1.6mm 0 1.6mm 6mm;
+  color: #33463a;
+}
+
+.nota-pequena {
+  hyphens: manual;
+  font-size: 7.6pt;
+  color: var(--gris);
+  margin: 4mm 0 5mm;
+  text-align: left;
+}
+
+.recuadro {
+  text-align: left;
+  hyphens: manual;
+  background: #f3f8f4;
+  border-left: 2.4pt solid var(--naranja);
+  padding: 3.2mm 4mm;
+  font-size: 8.2pt;
+  color: #2b3d31;
+  margin: 0;
+}
+
+.recuadro b {
+  color: var(--verde-oscuro);
+}
+
+/* ---------- Cuerpo ---------- */
+section.seccion + section.seccion {
+  border-top: 0.6pt solid var(--linea);
+  margin-top: 7mm;
+  padding-top: 6mm;
+}
+
+section.nueva-pagina {
+  break-before: page;
+  border-top: 0 !important;
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+h1 {
+  font-size: 16.5pt;
+  font-weight: 700;
+  color: var(--verde);
+  border-bottom: 0.9pt solid var(--verde-sena);
+  padding-bottom: 1.6mm;
+  margin: 0 0 4mm;
+  break-after: avoid;
+  letter-spacing: -0.005em;
+}
+
+h2 {
+  font-size: 11.6pt;
+  font-weight: 700;
+  color: var(--verde-oscuro);
+  margin: 5mm 0 2mm;
+  break-after: avoid;
+}
+
+h3 {
+  font-size: 10pt;
+  font-weight: 700;
+  color: var(--verde-oscuro);
+  margin: 4mm 0 1.5mm;
+  break-after: avoid;
+}
+
+p {
+  margin: 0 0 2.6mm;
+  text-align: justify;
+  hyphens: auto;
+}
+
+ul,
+ol {
+  margin: 0 0 3mm;
+  padding-left: 6mm;
+}
+
+li {
+  margin-bottom: 1.1mm;
+}
+
+a {
+  color: var(--verde);
+  text-decoration: none;
+}
+
+code {
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: 7.7pt;
+  background: var(--codigo);
+  color: #173c23;
+  padding: 0.25mm 0.9mm;
+  border-radius: 0.8mm;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.8pt;
+  line-height: 1.42;
+  margin: 2mm 0 4mm;
+}
+
+thead {
+  display: table-header-group;
+}
+
+th {
+  background: var(--verde-oscuro);
+  color: #fff;
+  font-weight: 700;
+  text-align: left;
+  padding: 2mm 2.2mm;
+  border: 0.6pt solid var(--verde-oscuro);
+}
+
+td {
+  padding: 1.7mm 2.2mm;
+  border: 0.6pt solid var(--borde);
+  vertical-align: top;
+}
+
+tbody tr:nth-child(even) td {
+  background: var(--cebra);
+}
+
+tr {
+  break-inside: avoid;
+}
+
+td.num,
+th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+td.centro,
+th.centro {
+  text-align: center;
+}
+
+td code {
+  font-size: 7.1pt;
+  word-break: break-word;
+}
+
+.estado {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.estado.cerrado {
+  color: var(--verde);
+}
+
+.estado.parcial {
+  color: #9a6200;
+}
+
+/* ---------- Hallazgos ---------- */
+.hallazgo {
+  margin: 0 0 6mm;
+}
+
+.hallazgo h2 {
+  position: relative;
+  margin-top: 6mm;
+  padding: 0 34mm 1.2mm 0;
+  border-bottom: 0.6pt solid var(--borde);
+}
+
+.hallazgo h2 .id {
+  color: var(--verde);
+}
+
+.hallazgo h2 .marca {
+  position: absolute;
+  right: 0;
+  bottom: 1.5mm;
+  font-size: 8pt;
+  font-weight: 600;
+  color: var(--gris);
+  white-space: nowrap;
+}
+
+.hallazgo h2 .marca .estado {
+  font-size: 8pt;
+}
+
+.auditoria {
+  font-size: 8.6pt;
+  color: #3b4d42;
+  background: #f7f9f8;
+  border-left: 2pt solid #b9c9be;
+  padding: 2mm 3mm;
+  margin: 2mm 0 3mm;
+  text-align: left;
+}
+
+.auditoria b {
+  color: var(--verde-oscuro);
+}
+
+.pendiente {
+  font-size: 9pt;
+  border-left: 2.2pt solid var(--naranja);
+  background: #fffaf0;
+  padding: 2mm 3mm;
+  text-align: left;
+}
+
+.ref {
+  font-size: 8pt;
+  color: var(--gris);
+  margin: -1mm 0 3mm;
+  text-align: left;
+}
+
+.ref code {
+  font-size: 7.2pt;
+}
+
+/* Bloques de consola y de código */
+pre {
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: 7pt;
+  line-height: 1.45;
+  background: #f6f9f7;
+  border: 0.6pt solid var(--borde);
+  border-left: 2.2pt solid var(--verde-sena);
+  padding: 2.3mm 3mm;
+  margin: 1.5mm 0 3mm;
+  white-space: pre-wrap;
+  word-break: break-word;
+  break-inside: avoid;
+  color: #1f3328;
+}
+
+pre.codigo {
+  border-left-color: var(--verde-oscuro);
+  background: #f9fbfa;
+}
+
+pre .ok {
+  color: #1c7a2c;
+  font-weight: 700;
+}
+
+pre .error {
+  color: var(--rojo);
+  font-weight: 700;
+}
+
+pre .tenue {
+  color: #6c8174;
+}
+
+pre .tit {
+  color: var(--verde-oscuro);
+  font-weight: 700;
+}
+
+pre.registro {
+  break-inside: auto;
+  font-size: 6.6pt;
+  line-height: 1.42;
+}
+
+.etiqueta-pre {
+  font-size: 7.6pt;
+  font-weight: 700;
+  color: var(--gris);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin: 3mm 0 0;
+}
+
+.dos-columnas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4mm;
+}
+
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3mm;
+  margin: 3mm 0 5mm;
+}
+
+.cifra {
+  border-top: 0.9pt solid var(--verde-sena);
+  padding-top: 2mm;
+}
+
+.cifra .valor {
+  font-size: 18pt;
+  font-weight: 800;
+  color: var(--verde-noche);
+  line-height: 1.1;
+}
+
+.cifra .texto {
+  font-size: 7.8pt;
+  color: var(--gris);
+  line-height: 1.35;
+}
+
+.junto {
+  break-inside: avoid;
+}
+
+.firma td {
+  height: 8.5mm;
+}
+
+section.seccion.compacta {
+  margin-top: 4mm;
+  padding-top: 4mm;
+}
+
+.fin {
+  margin-top: 2mm;
+  font-size: 8.4pt;
+  color: var(--gris);
+  text-align: left;
+}
+
+/* ---------- Figuras (capturas de pantalla) ---------- */
+figure {
+  margin: 3mm 0 4mm;
+  break-inside: avoid;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  border: 0.6pt solid var(--borde);
+}
+
+figcaption {
+  font-size: 7.8pt;
+  color: var(--gris);
+  margin-top: 1.5mm;
+  text-align: left;
+}
