@@ -39,5 +39,7 @@ Hay dos series de ADR:
 | [ADR-028](0028-rpo-rto-respaldo-restauracion.md) | RPO, RTO y restauración de datos | Aceptada — validada con simulacro |
 | [ADR-029](0029-ruta-b-modelo-comercial-completo.md) | Ruta B: implementación del modelo comercial completo | Aceptada — en ejecución |
 | [ADR-030](0030-fuente-unica-sincronizacion-y-ambiente-objetivo.md) | Fuente única de datos derivados, sincronización por entidad y ambiente objetivo en Docker | Aceptada |
+| [ADR-031](0031-enmienda-stack-backend-nestjs.md) | Enmienda de ADR-009: estado real del stack NestJS y fronteras entre módulos | Propuesta |
+| [ADR-032](0032-fachada-publica-por-modulo.md) | Fachada pública por módulo y puerto de verificación de sesión | Propuesta |
 
 Para una decisión nueva, copia la estructura de cualquier ADR: Estado, Fecha, Decisores, Relacionado, Contexto, Decisión, Alternativas y Consecuencias. Enlázala aquí y en el índice de ADRs de Obsidian.
