@@ -7,6 +7,11 @@ import { join } from 'node:path';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { markEmailVerified, registerPayload, unique } from '../helpers/identityE2E';
+
+/** Tope de espera de un correo y pausa entre lecturas del directorio de correos. */
+const MAIL_TIMEOUT_MS = 5_000;
+const MAIL_POLL_INTERVAL_MS = 25;
 
 /**
  * Prueba e2e del módulo de identidad contra la base de datos real.
@@ -19,47 +24,79 @@ describe('Identity (e2e)', () => {
   let app: NestExpressApplication;
   let server: Server;
 
-  const unique = (): string => Math.random().toString(36).slice(2, 10);
-
-  /** Lee el último correo escrito por el servicio de archivo y extrae su token. */
-  const readTokenFromMail = async (kind: string, param: string): Promise<string> => {
-    const dir = process.env.MAIL_DIR ?? '/tmp/agroconnect-mails-test';
-    const files = (await readdir(dir)).filter((file) => file.endsWith(`-${kind}.txt`));
-    expect(files.length).toBeGreaterThan(0);
-
-    const latest = files.sort().at(-1) as string;
-    const content = await readFile(join(dir, latest), 'utf8');
-    const match = new RegExp(`${param}=([a-f0-9]+)`).exec(content);
-
-    expect(match).not.toBeNull();
-    const token = (match as RegExpExecArray)[1];
-    if (!token) {
-      throw new Error(`El correo de ${kind} no contiene el parámetro ${param}`);
+  /**
+   * Busca en `dir` el correo más reciente de tipo `kind` dirigido a `correo` y
+   * devuelve el valor de `param` de su enlace (o `undefined` si aún no existe).
+   */
+  const findTokenInMail = async (
+    dir: string,
+    kind: string,
+    param: string,
+    correo: string,
+  ): Promise<string | undefined> => {
+    let files: string[];
+    try {
+      files = await readdir(dir);
+    } catch (error) {
+      // El directorio aparece con el primer correo que se escribe.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined;
+      }
+      throw error;
     }
-    return token;
+
+    const newestFirst = files
+      .filter((file) => file.endsWith(`-${kind}.txt`))
+      .sort()
+      .reverse();
+
+    for (const file of newestFirst) {
+      const content = await readFile(join(dir, file), 'utf8');
+      // La primera línea de cada correo es `Para: <destinatario>`.
+      if (content.split('\n', 1)[0] !== `Para: ${correo}`) {
+        continue;
+      }
+
+      const match = new RegExp(`${param}=([a-f0-9]+)`).exec(content);
+      if (match?.[1]) {
+        return match[1];
+      }
+    }
+
+    return undefined;
+  };
+
+  /**
+   * Espera el correo de `kind` dirigido a `correo` y extrae el token de su enlace.
+   *
+   * `MAIL_DIR` es un directorio compartido entre pruebas y corridas, y el
+   * registro envía el correo de verificación sin esperarlo: el archivo puede
+   * aparecer después de la respuesta. Por eso no se toma «el último archivo»:
+   * se filtra por destinatario y se sondea hasta un tope.
+   */
+  const readTokenFromMail = async (
+    kind: string,
+    param: string,
+    correo: string,
+  ): Promise<string> => {
+    const dir = process.env.MAIL_DIR ?? '/tmp/agroconnect-mails-test';
+    const deadline = Date.now() + MAIL_TIMEOUT_MS;
+
+    for (;;) {
+      const token = await findTokenInMail(dir, kind, param, correo);
+      if (token !== undefined) {
+        return token;
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`No llegó el correo de ${kind} para ${correo} en ${MAIL_TIMEOUT_MS} ms`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, MAIL_POLL_INTERVAL_MS));
+    }
   };
 
   /** D5: el registro no emite sesión; la prueba marca el correo como verificado. */
-  const verifyUser = async (email: string): Promise<void> => {
-    const prisma = app.get(PrismaService);
-    await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() } });
-  };
-
-  const registerPayload = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-    nombre: 'Ana Rodríguez',
-    documento: `10${Math.floor(1000000 + Math.random() * 8999999)}`,
-    correo: `ana.${unique()}@agroconnect.co`,
-    celular: `3${Math.floor(100000000 + Math.random() * 899999999)}`,
-    password: 'ClaveSegura1',
-    rol: 'productor',
-    finca: {
-      nombre: 'Finca La Esperanza',
-      municipio: 'Armenia',
-      vereda: 'El Progreso',
-    },
-    aceptaTratamientoDatos: true,
-    ...overrides,
-  });
+  const verifyUser = (email: string): Promise<void> =>
+    markEmailVerified(app.get(PrismaService), email);
 
   // La aplicación se levanta de nuevo en cada prueba: el storage del throttler
   // es en memoria y, de este modo, cada caso parte del límite intacto (el 429
@@ -328,7 +365,7 @@ describe('Identity (e2e)', () => {
       .send({ correo: payload.correo });
     expect(forgot.status).toBe(202);
 
-    const token = await readTokenFromMail('password-reset', 'resetToken');
+    const token = await readTokenFromMail('password-reset', 'resetToken', payload.correo as string);
 
     const reset = await request(server)
       .post('/api/v1/auth/reset-password')
@@ -354,9 +391,15 @@ describe('Identity (e2e)', () => {
 
   it('verifica el correo con el token recibido y no admite reutilizarlo', async () => {
     const payload = registerPayload();
+    const correo = payload.correo as string;
     expect((await request(server).post('/api/v1/auth/register').send(payload)).status).toBe(201);
 
-    const token = await readTokenFromMail('email-verification', 'verifyToken');
+    // Antes de verificar, la cuenta recién registrada no tiene el correo verificado.
+    const prisma = app.get(PrismaService);
+    const antes = await prisma.user.findUniqueOrThrow({ where: { email: correo } });
+    expect(antes.emailVerifiedAt).toBeNull();
+
+    const token = await readTokenFromMail('email-verification', 'verifyToken', correo);
 
     const verified = await request(server).post('/api/v1/auth/verify-email').send({ token });
     expect(verified.status).toBe(200);
@@ -364,6 +407,10 @@ describe('Identity (e2e)', () => {
       success: true,
       message: 'Correo verificado correctamente',
     });
+
+    // El token pertenecía a esta cuenta: queda verificada en la base de datos.
+    const despues = await prisma.user.findUniqueOrThrow({ where: { email: correo } });
+    expect(despues.emailVerifiedAt).toBeInstanceOf(Date);
 
     // El token es de un solo uso: al reutilizarlo debe rechazarse.
     const reutilizado = await request(server).post('/api/v1/auth/verify-email').send({ token });
