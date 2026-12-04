@@ -1979,15 +1979,73 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Cuerpo de toda respuesta de error. Nunca incluye trazas ni detalles internos.
+         * @example {
+         *       "success": false,
+         *       "error": {
+         *         "code": "VALIDATION_ERROR",
+         *         "message": "Datos incompletos o inválidos",
+         *         "details": [
+         *           "correo: El correo no tiene un formato válido"
+         *         ]
+         *       },
+         *       "correlationId": "3f2b8c0e-6f0a-4c1e-9a53-2d0e1f7b8a41"
+         *     }
+         */
+        ErrorBody: {
+            /** @constant */
+            success: false;
+            error: {
+                /** @description Código estable para pruebas automáticas. Valores posibles (`ErrorCode`): VALIDATION_ERROR, EMAIL_ALREADY_EXISTS, DOCUMENT_ALREADY_EXISTS, PHONE_ALREADY_EXISTS, NIT_ALREADY_EXISTS, ROLE_NOT_FOUND, ROLE_NOT_ALLOWED, USER_ALREADY_EXISTS, INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, TOKEN_INVALID, RATE_LIMITED, SERVICE_UNAVAILABLE, NOT_FOUND, BAD_REQUEST, PAYLOAD_TOO_LARGE, UNAUTHORIZED, FORBIDDEN, CONFLICT, INTERNAL_ERROR. */
+                code: string;
+                /** @description Mensaje en español apto para mostrar al usuario. En errores 5xx es siempre genérico. */
+                message: string;
+                /** @description Solo cuando hay detalle por campo (422 `VALIDATION_ERROR`): un elemento `campo: mensaje` por regla incumplida. */
+                details?: string[];
+            };
+            /** @description Identificador de la petición; coincide con la cabecera `x-correlation-id` y con el log del servidor. */
+            correlationId?: string;
+        };
+        /** @description Proyección pública del usuario (`User.toPublicProfile`): no incluye hash de contraseña, documento ni celular. */
+        PublicUserProfile: {
+            /** @description Identificador (UUID) del usuario. */
+            id: string;
+            nombre: string;
+            correo: string;
+            /**
+             * @description Rol canónico del usuario.
+             * @enum {string}
+             */
+            rol: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
+            /**
+             * @description Estado de la cuenta. Solo `ACTIVO` puede iniciar sesión y usar la API.
+             * @enum {string}
+             */
+            estado: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
+            /** @description `true` cuando el correo ya fue verificado. */
+            verificado: boolean;
+            /** @description Fecha de alta en formato ISO 8601 (UTC). */
+            fechaRegistro: string;
+        };
+        /** @description Contenido de `data` en registro, login y refresh. Los tokens no viajan en el cuerpo: solo en cookies httpOnly. */
+        AuthUserData: {
+            usuario: components["schemas"]["PublicUserProfile"];
+        };
         RegisterRequestBody: {
             nombre: string;
             documento: string;
             /** Format: email */
             correo: string;
             celular: string;
+            /** @description Contraseña en texto plano. Política del dominio (`Password.create`): entre 8 y 72 caracteres, con al menos una letra (A-Z, a-z, vocales con tilde, ü o ñ) y al menos un dígito. El esquema solo comprueba la longitud (8 a 72); la regla de letra y dígito la aplica el caso de uso y responde 422 `VALIDATION_ERROR` («La contraseña debe incluir letras y números»). */
             password: string;
-            /** @enum {string} */
+            /**
+             * @description Rol solicitado. Solo `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`; `administrador` no se acepta (422).
+             * @enum {string}
+             */
             rol: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista";
+            /** @description Datos de la finca. Obligatorio si `rol` es `productor` (422 si falta). */
             finca?: {
                 nombre: string;
                 municipio: string;
@@ -1995,6 +2053,7 @@ export interface components {
                 latitud?: number;
                 longitud?: number;
             };
+            /** @description Datos de la empresa. Obligatorio si `rol` es `comprador_b2b` (422 si falta). */
             empresa?: {
                 razonSocial: string;
                 nit: string;
@@ -2004,6 +2063,7 @@ export interface components {
                 departamento?: string;
                 municipio?: string;
             };
+            /** @description Datos del vehículo. Obligatorio si `rol` es `transportista` (422 si falta). */
             transportista?: {
                 /** @enum {string} */
                 tipoVehiculo: "camion" | "camioneta" | "moto" | "furgon";
@@ -2015,28 +2075,35 @@ export interface components {
                 soatVence: string;
                 licenciaVence: string;
             };
+            /** @description Debe ser `true` (autorización de tratamiento de datos, Ley 1581 de 2012); con `false` responde 422. */
             aceptaTratamientoDatos: boolean;
         };
         LoginRequestBody: {
             /** Format: email */
             correo: string;
+            /** @description Contraseña de la cuenta. El login no aplica la política de contraseñas; solo exige que no esté vacía. */
             password: string;
         };
         RefreshRequestBody: {
-            refreshToken: string;
+            /** @description Refresh token. Es opcional: si se omite, el servidor usa la cookie `refresh_token` (SessionTokenInterceptor). Si llega por ambas vías, prevalece el del cuerpo. Sin token por ninguna vía responde 422 `VALIDATION_ERROR`. */
+            refreshToken?: string;
         };
         LogoutRequestBody: {
-            refreshToken: string;
+            /** @description Refresh token. Es opcional: si se omite, el servidor usa la cookie `refresh_token` (SessionTokenInterceptor). Si llega por ambas vías, prevalece el del cuerpo. Sin token por ninguna vía responde 422 `VALIDATION_ERROR`. */
+            refreshToken?: string;
         };
         ForgotPasswordRequestBody: {
             /** Format: email */
             correo: string;
         };
         ResetPasswordRequestBody: {
+            /** @description Token del enlace de recuperación (`resetToken` de la URL). */
             token: string;
+            /** @description Contraseña en texto plano. Política del dominio (`Password.create`): entre 8 y 72 caracteres, con al menos una letra (A-Z, a-z, vocales con tilde, ü o ñ) y al menos un dígito. El esquema solo comprueba la longitud (8 a 72); la regla de letra y dígito la aplica el caso de uso y responde 422 `VALIDATION_ERROR` («La contraseña debe incluir letras y números»). */
             password: string;
         };
         VerifyEmailRequestBody: {
+            /** @description Token del enlace de verificación (`verifyToken` de la URL). */
             token: string;
         };
         ResendVerificationRequestBody: {
@@ -2174,6 +2241,7 @@ export interface components {
             createdAt?: string;
             updatedAt?: string;
         };
+        /** @description Exactamente un bloque (`productor`, `empresa` o `transportista`), el que corresponde al rol de la sesión, con al menos un campo. */
         ProfileUpdateRequestBody: {
             productor?: {
                 nombre?: string;
@@ -2202,17 +2270,7 @@ export interface components {
             };
         };
         ProfileSnapshot: {
-            usuario: {
-                id: string;
-                nombre: string;
-                correo: string;
-                /** @enum {string} */
-                rol: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
-                /** @enum {string} */
-                estado: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
-                verificado: boolean;
-                fechaRegistro: string;
-            };
+            usuario: components["schemas"]["PublicUserProfile"];
             productor?: {
                 nombre: string;
                 municipio: string;
@@ -2355,10 +2413,122 @@ export interface components {
         };
         ProductList: components["schemas"]["Product"][];
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description `BAD_REQUEST`: el cuerpo no es JSON válido. `error.message` trae el mensaje del analizador (p. ej. «Unexpected end of JSON input»). */
+        BadRequestBody: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `BAD_REQUEST`: el parámetro de ruta `id` no es un UUID v4 (mensaje «Validation failed (uuid v 4 is expected)»). */
+        BadRequestPath: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `BAD_REQUEST`: el cuerpo no es JSON válido (`error.message` trae el mensaje del analizador) o el parámetro de ruta `id` no es un UUID v4 (mensaje «Validation failed (uuid v 4 is expected)»). */
+        BadRequestBodyOrPath: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `TOKEN_INVALID`: falta la cookie `access_token`, expiró, su firma, emisor o audiencia no son válidos, la cuenta ya no está `ACTIVO` o su rol cambió desde que se emitió el token. */
+        Unauthenticated: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `PAYLOAD_TOO_LARGE`: el cuerpo JSON supera el límite de 32 kb. */
+        PayloadTooLarge: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `VALIDATION_ERROR`: el cuerpo o la query incumplen el esquema o una regla de negocio. `error.details` trae un elemento `campo: mensaje` por regla incumplida. */
+        ValidationFailed: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `RATE_LIMITED`: se superó el límite de tasa de la ruta (contador por IP y por ruta). El bloqueo dura lo que indica `Retry-After`. Ver la descripción de la operación. */
+        RateLimited: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `INTERNAL_ERROR`: error no controlado. El cuerpo nunca expone trazas ni detalles internos; usa `correlationId` para buscarlo en el log. */
+        InternalError: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `SERVICE_UNAVAILABLE`: la base de datos no está disponible. El cuerpo no incluye detalles internos. */
+        ServiceUnavailable: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+    };
+    parameters: {
+        /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+        XRequestedWith: "XMLHttpRequest";
+        /** @description Identificador (UUID v4) de la parcela. */
+        PlotId: string;
+        /** @description Identificador (UUID v4) del producto. */
+        ProductId: string;
+        /** @description Identificador (UUID v4) del usuario. */
+        UserId: string;
+    };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Identificador de la petición: el valor enviado por el cliente en `x-correlation-id` si cumple `^[A-Za-z0-9._-]{1,64}$`; si no, un UUID generado por el servidor. Coincide con `correlationId` del cuerpo de error y con el log. */
+        CorrelationId: string;
+        /** @description Solicitudes permitidas a esta ruta en cada ventana. Los navegadores no pueden leerla entre sitios (CORS solo expone `x-correlation-id`). */
+        RateLimitLimit: number;
+        /** @description Solicitudes que quedan antes del bloqueo de la ruta. */
+        RateLimitRemaining: number;
+        /** @description Segundos hasta que vence el contador actual de la ruta. */
+        RateLimitReset: number;
+        /** @description Segundos hasta que termina el bloqueo de la ruta (solo en 429). */
+        RetryAfter: number;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;

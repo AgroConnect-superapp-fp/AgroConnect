@@ -10,56 +10,20 @@
  * autoritativa siempre es el esquema Zod que consume el servidor.
  */
 import { z } from "zod";
-import {
-  adminUserListSchema,
-  adminUserSchema,
-  adminUsersQuerySchema,
-  updateUserRoleSchema,
-  updateUserStatusSchema,
-} from "./adminUserSchemas";
-import {
-  forgotPasswordSchema,
-  loginSchema,
-  logoutSchema,
-  refreshSchema,
-  registerSchema,
-  resendVerificationSchema,
-  resetPasswordSchema,
-  verifyEmailSchema,
-} from "./authSchemas";
-import {
-  createPlotSchema,
-  listMyPlotsQuerySchema,
-  nearbyPlotListSchema,
-  nearbyPlotsQuerySchema,
-  plotListSchema,
-  plotSchema,
-  updatePlotSchema,
-} from "./plotSchemas";
-import { profileSnapshotSchema, profileUpdateSchema } from "./profileSchemas";
+import { adminUsersQuerySchema } from "./adminUserSchemas";
+
+import { listMyPlotsQuerySchema, nearbyPlotsQuerySchema } from "./plotSchemas";
+
 import {
   pendingProductsQuerySchema,
-  productSchema,
   productsQuerySchema,
-  publishProductSchema,
-  updateProductImagesSchema,
-  updateProductModerationSchema,
 } from "./productSchemas";
-import { uploadSignatureSchema } from "./uploadSchemas";
 
-export interface OpenApiDocument {
-  openapi: "3.1.0";
-  info: {
-    title: string;
-    version: string;
-    description: string;
-  };
-  servers: { url: string }[];
-  paths: Record<string, Record<string, unknown>>;
-  components: {
-    schemas: Record<string, unknown>;
-  };
-}
+import type { OpenApiDocument } from "./openapi/support";
+import { API_SERVERS, API_TAGS, buildInfo } from "./openapi/metadata";
+import { buildComponents } from "./openapi/components";
+
+export type { OpenApiDocument };
 
 const jsonBody = (schemaRef: string) => ({
   required: true,
@@ -145,16 +109,9 @@ const queryParameters = (jsonSchema: Record<string, unknown>) => {
 export function buildOpenApiDocument(): OpenApiDocument {
   return {
     openapi: "3.1.0",
-    info: {
-      title: "AgroConnect API",
-      version: "1.0.0",
-      description:
-        "Contrato de la API REST de AgroConnect (plataforma B2B+B2C agropecuaria para Colombia rural). " +
-        "Generado desde los esquemas Zod de @agroconnect/contracts (ADR-015, contract-first). " +
-        "Los códigos de error listados son el contrato mínimo; el detalle fino por endpoint se " +
-        "documentará con la migración a NestJS (ADR-009).",
-    },
-    servers: [{ url: "/api/v1" }],
+    info: buildInfo(),
+    servers: API_SERVERS,
+    tags: API_TAGS,
     paths: {
       "/auth/register": authOperation(
         "Registra un nuevo usuario (productor, comprador o transportista)",
@@ -524,51 +481,6 @@ export function buildOpenApiDocument(): OpenApiDocument {
         },
       },
     },
-    components: {
-      schemas: {
-        RegisterRequestBody: z.toJSONSchema(registerSchema),
-        LoginRequestBody: z.toJSONSchema(loginSchema),
-        RefreshRequestBody: z.toJSONSchema(refreshSchema),
-        LogoutRequestBody: z.toJSONSchema(logoutSchema),
-        ForgotPasswordRequestBody: z.toJSONSchema(forgotPasswordSchema),
-        ResetPasswordRequestBody: z.toJSONSchema(resetPasswordSchema),
-        VerifyEmailRequestBody: z.toJSONSchema(verifyEmailSchema),
-        ResendVerificationRequestBody: z.toJSONSchema(resendVerificationSchema),
-        NearbyPlotsQuery: z.toJSONSchema(nearbyPlotsQuerySchema, {
-          io: "input",
-        }),
-        ListMyPlotsQuery: z.toJSONSchema(listMyPlotsQuerySchema, {
-          io: "input",
-        }),
-        NearbyPlotList: z.toJSONSchema(nearbyPlotListSchema),
-        CreatePlotRequestBody: z.toJSONSchema(createPlotSchema),
-        UpdatePlotRequestBody: z.toJSONSchema(updatePlotSchema),
-        Plot: z.toJSONSchema(plotSchema),
-        PlotList: z.toJSONSchema(plotListSchema),
-        ProductsQuery: z.toJSONSchema(productsQuerySchema, { io: "input" }),
-        Product: z.toJSONSchema(productSchema),
-        ProfileUpdateRequestBody: z.toJSONSchema(profileUpdateSchema),
-        ProfileSnapshot: z.toJSONSchema(profileSnapshotSchema),
-        PublishProductRequestBody: z.toJSONSchema(publishProductSchema),
-        UpdateProductImagesRequestBody: z.toJSONSchema(
-          updateProductImagesSchema,
-        ),
-        UpdateProductModerationRequestBody: z.toJSONSchema(
-          updateProductModerationSchema,
-        ),
-        UploadSignature: z.toJSONSchema(uploadSignatureSchema),
-        AdminUser: z.toJSONSchema(adminUserSchema),
-        AdminUserList: z.toJSONSchema(adminUserListSchema),
-        AdminUsersQuery: z.toJSONSchema(adminUsersQuerySchema, {
-          io: "input",
-        }),
-        UpdateUserStatusRequestBody: z.toJSONSchema(updateUserStatusSchema),
-        UpdateUserRoleRequestBody: z.toJSONSchema(updateUserRoleSchema),
-        ProductList: {
-          type: "array",
-          items: { $ref: "#/components/schemas/Product" },
-        },
-      },
-    },
+    components: buildComponents(),
   };
 }

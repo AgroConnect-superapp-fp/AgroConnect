@@ -2,12 +2,39 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AgroConnect API",
-    "version": "1.0.0",
-    "description": "Contrato de la API REST de AgroConnect (plataforma B2B+B2C agropecuaria para Colombia rural). Generado desde los esquemas Zod de @agroconnect/contracts (ADR-015, contract-first). Los códigos de error listados son el contrato mínimo; el detalle fino por endpoint se documentará con la migración a NestJS (ADR-009)."
+    "version": "1.1.2",
+    "description": "Contrato de la API REST de AgroConnect (plataforma B2B+B2C agropecuaria para Colombia rural), generado desde los esquemas Zod de @agroconnect/contracts (ADR-015, contract-first). Guía para el equipo de pruebas: docs/api/contrato-primer-flujo.md.\n\n**Convenciones**\n- Todas las rutas cuelgan de `/api/v1`. `/health`, `/health/ready` y `/docs` viven en la raíz y no forman parte de este contrato.\n- Éxito: `{ \"success\": true, \"data\": …, \"message\": … }`. Error: `ErrorBody` (`{ \"success\": false, \"error\": { \"code\", \"message\", \"details\"? }, \"correlationId\" }`); `error.code` es el valor estable para pruebas automáticas.\n- Sesión: cookies httpOnly `access_token` y `refresh_token` (esquemas de seguridad `sessionCookie` y `refreshCookie`). Las respuestas nunca devuelven tokens en el cuerpo.\n- CSRF: todo método mutante (POST, PUT, PATCH, DELETE) exige la cabecera `X-Requested-With: XMLHttpRequest` y que el `Origin` (o `Referer`) pertenezca a `CORS_ORIGIN`; si no, 403 `FORBIDDEN`.\n- Cada respuesta incluye la cabecera `x-correlation-id`; el cliente puede enviarla (`^[A-Za-z0-9._-]{1,64}$`) para trazar una petición.\n- Roles: la extensión `x-roles` de cada operación lista los roles autorizados (`productor`, `comprador_b2c`, `comprador_b2b`, `transportista`, `administrador`). Las operaciones públicas declaran `security: []`.\n- Auto-registro: solo `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`; `administrador` se asigna con `adminUsersUpdateRole` o con los scripts operativos."
   },
   "servers": [
     {
-      "url": "/api/v1"
+      "url": "/api/v1",
+      "description": "Prefijo global de la API (`app.setGlobalPrefix`)."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Auth",
+      "description": "Registro, verificación de correo, sesión (login, refresh, logout) y recuperación de contraseña."
+    },
+    {
+      "name": "Profile",
+      "description": "Perfil del usuario autenticado."
+    },
+    {
+      "name": "Admin",
+      "description": "Administración de usuarios (solo administrador)."
+    },
+    {
+      "name": "Geography",
+      "description": "Parcelas y búsqueda geoespacial (PostGIS)."
+    },
+    {
+      "name": "Marketplace",
+      "description": "Catálogo de productos y moderación."
+    },
+    {
+      "name": "Uploads",
+      "description": "Firma de subida directa a Cloudinary."
     }
   ],
   "paths": {
@@ -1613,6 +1640,129 @@
   },
   "components": {
     "schemas": {
+      "ErrorBody": {
+        "type": "object",
+        "description": "Cuerpo de toda respuesta de error. Nunca incluye trazas ni detalles internos.",
+        "required": [
+          "success",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Código estable para pruebas automáticas. Valores posibles (`ErrorCode`): VALIDATION_ERROR, EMAIL_ALREADY_EXISTS, DOCUMENT_ALREADY_EXISTS, PHONE_ALREADY_EXISTS, NIT_ALREADY_EXISTS, ROLE_NOT_FOUND, ROLE_NOT_ALLOWED, USER_ALREADY_EXISTS, INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, TOKEN_INVALID, RATE_LIMITED, SERVICE_UNAVAILABLE, NOT_FOUND, BAD_REQUEST, PAYLOAD_TOO_LARGE, UNAUTHORIZED, FORBIDDEN, CONFLICT, INTERNAL_ERROR."
+              },
+              "message": {
+                "type": "string",
+                "description": "Mensaje en español apto para mostrar al usuario. En errores 5xx es siempre genérico."
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Solo cuando hay detalle por campo (422 `VALIDATION_ERROR`): un elemento `campo: mensaje` por regla incumplida."
+              }
+            }
+          },
+          "correlationId": {
+            "type": "string",
+            "description": "Identificador de la petición; coincide con la cabecera `x-correlation-id` y con el log del servidor."
+          }
+        },
+        "examples": [
+          {
+            "success": false,
+            "error": {
+              "code": "VALIDATION_ERROR",
+              "message": "Datos incompletos o inválidos",
+              "details": [
+                "correo: El correo no tiene un formato válido"
+              ]
+            },
+            "correlationId": "3f2b8c0e-6f0a-4c1e-9a53-2d0e1f7b8a41"
+          }
+        ]
+      },
+      "PublicUserProfile": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador (UUID) del usuario."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "productor",
+              "comprador_b2c",
+              "comprador_b2b",
+              "transportista",
+              "administrador"
+            ],
+            "description": "Rol canónico del usuario."
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "ACTIVO",
+              "INACTIVO",
+              "SUSPENDIDO"
+            ],
+            "description": "Estado de la cuenta. Solo `ACTIVO` puede iniciar sesión y usar la API."
+          },
+          "verificado": {
+            "type": "boolean",
+            "description": "`true` cuando el correo ya fue verificado."
+          },
+          "fechaRegistro": {
+            "type": "string",
+            "description": "Fecha de alta en formato ISO 8601 (UTC)."
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "correo",
+          "rol",
+          "estado",
+          "verificado",
+          "fechaRegistro"
+        ],
+        "additionalProperties": false,
+        "description": "Proyección pública del usuario (`User.toPublicProfile`): no incluye hash de contraseña, documento ni celular."
+      },
+      "AuthUserData": {
+        "type": "object",
+        "description": "Contenido de `data` en registro, login y refresh. Los tokens no viajan en el cuerpo: solo en cookies httpOnly.",
+        "required": [
+          "usuario"
+        ],
+        "properties": {
+          "usuario": {
+            "$ref": "#/components/schemas/PublicUserProfile"
+          }
+        },
+        "additionalProperties": false
+      },
       "RegisterRequestBody": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1639,7 +1789,8 @@
           "password": {
             "type": "string",
             "minLength": 8,
-            "maxLength": 72
+            "maxLength": 72,
+            "description": "Contraseña en texto plano. Política del dominio (`Password.create`): entre 8 y 72 caracteres, con al menos una letra (A-Z, a-z, vocales con tilde, ü o ñ) y al menos un dígito. El esquema solo comprueba la longitud (8 a 72); la regla de letra y dígito la aplica el caso de uso y responde 422 `VALIDATION_ERROR` («La contraseña debe incluir letras y números»)."
           },
           "rol": {
             "type": "string",
@@ -1648,7 +1799,8 @@
               "comprador_b2c",
               "comprador_b2b",
               "transportista"
-            ]
+            ],
+            "description": "Rol solicitado. Solo `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`; `administrador` no se acepta (422)."
           },
           "finca": {
             "type": "object",
@@ -1684,7 +1836,8 @@
               "municipio",
               "vereda"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Datos de la finca. Obligatorio si `rol` es `productor` (422 si falta)."
           },
           "empresa": {
             "type": "object",
@@ -1728,7 +1881,8 @@
               "razonSocial",
               "nit"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Datos de la empresa. Obligatorio si `rol` es `comprador_b2b` (422 si falta)."
           },
           "transportista": {
             "type": "object",
@@ -1783,10 +1937,12 @@
               "soatVence",
               "licenciaVence"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Datos del vehículo. Obligatorio si `rol` es `transportista` (422 si falta)."
           },
           "aceptaTratamientoDatos": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Debe ser `true` (autorización de tratamiento de datos, Ley 1581 de 2012); con `false` responde 422."
           }
         },
         "required": [
@@ -1811,7 +1967,8 @@
           },
           "password": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Contraseña de la cuenta. El login no aplica la política de contraseñas; solo exige que no esté vacía."
           }
         },
         "required": [
@@ -1826,12 +1983,10 @@
         "properties": {
           "refreshToken": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Refresh token. Es opcional: si se omite, el servidor usa la cookie `refresh_token` (SessionTokenInterceptor). Si llega por ambas vías, prevalece el del cuerpo. Sin token por ninguna vía responde 422 `VALIDATION_ERROR`."
           }
         },
-        "required": [
-          "refreshToken"
-        ],
         "additionalProperties": false
       },
       "LogoutRequestBody": {
@@ -1840,12 +1995,10 @@
         "properties": {
           "refreshToken": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Refresh token. Es opcional: si se omite, el servidor usa la cookie `refresh_token` (SessionTokenInterceptor). Si llega por ambas vías, prevalece el del cuerpo. Sin token por ninguna vía responde 422 `VALIDATION_ERROR`."
           }
         },
-        "required": [
-          "refreshToken"
-        ],
         "additionalProperties": false
       },
       "ForgotPasswordRequestBody": {
@@ -1869,12 +2022,14 @@
         "properties": {
           "token": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Token del enlace de recuperación (`resetToken` de la URL)."
           },
           "password": {
             "type": "string",
             "minLength": 8,
-            "maxLength": 72
+            "maxLength": 72,
+            "description": "Contraseña en texto plano. Política del dominio (`Password.create`): entre 8 y 72 caracteres, con al menos una letra (A-Z, a-z, vocales con tilde, ü o ñ) y al menos un dígito. El esquema solo comprueba la longitud (8 a 72); la regla de letra y dígito la aplica el caso de uso y responde 422 `VALIDATION_ERROR` («La contraseña debe incluir letras y números»)."
           }
         },
         "required": [
@@ -1889,7 +2044,8 @@
         "properties": {
           "token": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Token del enlace de verificación (`verifyToken` de la URL)."
           }
         },
         "required": [
@@ -2679,59 +2835,15 @@
             "additionalProperties": false
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Exactamente un bloque (`productor`, `empresa` o `transportista`), el que corresponde al rol de la sesión, con al menos un campo."
       },
       "ProfileSnapshot": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "usuario": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "nombre": {
-                "type": "string"
-              },
-              "correo": {
-                "type": "string"
-              },
-              "rol": {
-                "type": "string",
-                "enum": [
-                  "productor",
-                  "comprador_b2c",
-                  "comprador_b2b",
-                  "transportista",
-                  "administrador"
-                ]
-              },
-              "estado": {
-                "type": "string",
-                "enum": [
-                  "ACTIVO",
-                  "INACTIVO",
-                  "SUSPENDIDO"
-                ]
-              },
-              "verificado": {
-                "type": "boolean"
-              },
-              "fechaRegistro": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "nombre",
-              "correo",
-              "rol",
-              "estado",
-              "verificado",
-              "fechaRegistro"
-            ],
-            "additionalProperties": false
+            "$ref": "#/components/schemas/PublicUserProfile"
           },
           "productor": {
             "type": "object",
@@ -3378,6 +3490,236 @@
         "items": {
           "$ref": "#/components/schemas/Product"
         }
+      }
+    },
+    "responses": {
+      "BadRequestBody": {
+        "description": "`BAD_REQUEST`: el cuerpo no es JSON válido. `error.message` trae el mensaje del analizador (p. ej. «Unexpected end of JSON input»).",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "BadRequestPath": {
+        "description": "`BAD_REQUEST`: el parámetro de ruta `id` no es un UUID v4 (mensaje «Validation failed (uuid v 4 is expected)»).",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "BadRequestBodyOrPath": {
+        "description": "`BAD_REQUEST`: el cuerpo no es JSON válido (`error.message` trae el mensaje del analizador) o el parámetro de ruta `id` no es un UUID v4 (mensaje «Validation failed (uuid v 4 is expected)»).",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "`TOKEN_INVALID`: falta la cookie `access_token`, expiró, su firma, emisor o audiencia no son válidos, la cuenta ya no está `ACTIVO` o su rol cambió desde que se emitió el token.",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "`PAYLOAD_TOO_LARGE`: el cuerpo JSON supera el límite de 32 kb.",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "ValidationFailed": {
+        "description": "`VALIDATION_ERROR`: el cuerpo o la query incumplen el esquema o una regla de negocio. `error.details` trae un elemento `campo: mensaje` por regla incumplida.",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "`RATE_LIMITED`: se superó el límite de tasa de la ruta (contador por IP y por ruta). El bloqueo dura lo que indica `Retry-After`. Ver la descripción de la operación.",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "`INTERNAL_ERROR`: error no controlado. El cuerpo nunca expone trazas ni detalles internos; usa `correlationId` para buscarlo en el log.",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "`SERVICE_UNAVAILABLE`: la base de datos no está disponible. El cuerpo no incluye detalles internos.",
+        "headers": {
+          "x-correlation-id": {
+            "$ref": "#/components/headers/CorrelationId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "XRequestedWith": {
+        "name": "X-Requested-With",
+        "in": "header",
+        "required": true,
+        "description": "Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "XMLHttpRequest"
+          ]
+        }
+      },
+      "PlotId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador (UUID v4) de la parcela.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "ProductId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador (UUID v4) del producto.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "UserId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador (UUID v4) del usuario.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "headers": {
+      "CorrelationId": {
+        "description": "Identificador de la petición: el valor enviado por el cliente en `x-correlation-id` si cumple `^[A-Za-z0-9._-]{1,64}$`; si no, un UUID generado por el servidor. Coincide con `correlationId` del cuerpo de error y con el log.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "RateLimitLimit": {
+        "description": "Solicitudes permitidas a esta ruta en cada ventana. Los navegadores no pueden leerla entre sitios (CORS solo expone `x-correlation-id`).",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimitRemaining": {
+        "description": "Solicitudes que quedan antes del bloqueo de la ruta.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimitReset": {
+        "description": "Segundos hasta que vence el contador actual de la ruta.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RetryAfter": {
+        "description": "Segundos hasta que termina el bloqueo de la ruta (solo en 429).",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "access_token",
+        "description": "Cookie httpOnly `access_token` (JWT de acceso; 15 min por defecto, `JWT_ACCESS_EXPIRES_IN`) emitida por `authLogin` y `authRefresh`. Path=/api/v1. El navegador la envía sola (`credentials: include`) y JavaScript no puede leerla. El servidor solo lee esta cookie: no acepta la cabecera `Authorization`. En cada petición se revalidan el estado y el rol de la cuenta."
+      },
+      "refreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "refresh_token",
+        "description": "Cookie httpOnly `refresh_token` (JWT de refresco; 7 días por defecto, `JWT_REFRESH_EXPIRES_IN`). Path=/api/v1/auth: solo viaja a `/api/v1/auth/*`. Se rota en cada `authRefresh` y se revoca con `authLogout`. `authRefresh` y `authLogout` aceptan alternativamente el token en el campo `refreshToken` del cuerpo."
       }
     }
   }
