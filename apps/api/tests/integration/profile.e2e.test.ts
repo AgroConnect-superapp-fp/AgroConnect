@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { profileSnapshotSchema } from '@agroconnect/contracts';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -313,6 +314,43 @@ describe('Profile (e2e)', () => {
       cobertura: ['Armenia', 'Salento'],
       cadenaFrio: false,
     });
+  });
+
+  it('devuelve el perfil del comprador B2C con su snapshot y sin bloques de otros roles', async () => {
+    const response = await request(server)
+      .get('/api/v1/profile/me')
+      .set('Cookie', `access_token=${buyerToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      success: true,
+      message: 'Perfil obtenido correctamente',
+      data: {
+        usuario: {
+          id: buyerId,
+          nombre: 'Comprador Perfil E2E',
+          correo: `profile.buyer.${suffix}@example.com`,
+          rol: 'comprador_b2c',
+          estado: 'ACTIVO',
+          verificado: true,
+        },
+      },
+    });
+
+    // El comprador B2C no tiene perfil propio: el snapshot trae solo `usuario`
+    // y únicamente sus campos públicos (sin documento, celular ni hash).
+    const data = response.body.data as Record<string, unknown>;
+    expect(Object.keys(data)).toEqual(['usuario']);
+    expect(Object.keys(data.usuario as Record<string, unknown>).sort()).toEqual([
+      'correo',
+      'estado',
+      'fechaRegistro',
+      'id',
+      'nombre',
+      'rol',
+      'verificado',
+    ]);
+    expect(profileSnapshotSchema.safeParse(data).success).toBe(true);
   });
 
   it('un comprador B2C no puede editar un perfil empresarial', async () => {
