@@ -1,15 +1,19 @@
 /**
  * Fixture idempotente de administrador para la suite E2E.
  *
- * Solo se usa contra la base `_test` (validada en `global-setup.ts`). A
- * diferencia de `create:admin`, no aborta si la cuenta ya existe: restablece
- * la contraseña y el estado para que cada corrida sea reproducible. No imprime
- * la contraseña.
+ * Solo se usa contra una base de pruebas. A diferencia de `create:admin`, no
+ * aborta si la cuenta ya existe: restablece la contraseña y el estado para que
+ * cada corrida sea reproducible. No imprime la contraseña.
+ *
+ * Guardas (el script crea o reinicia un administrador verificado):
+ *  - `NODE_ENV=production` aborta siempre.
+ *  - La base de datos debe terminar en `_test`; no hay opt-in para otras.
  */
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { createPrismaContext } from './lib/prisma';
 import { hashPassword } from './lib/password';
+import { assertE2eSeedAllowed } from './lib/e2eSeedGuard';
 
 const databaseUrl = process.env.DATABASE_URL;
 const schema = process.env.DATABASE_SCHEMA ?? 'public';
@@ -23,6 +27,7 @@ async function main(): Promise<void> {
   if (!databaseUrl) {
     throw new Error('DATABASE_URL es obligatoria para sembrar el administrador E2E.');
   }
+  assertE2eSeedAllowed(databaseUrl, process.env.NODE_ENV);
 
   const context = createPrismaContext(databaseUrl, schema);
   const { prisma } = context;
