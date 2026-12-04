@@ -632,130 +632,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Obtiene el perfil del usuario autenticado */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Perfil del usuario */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProfileSnapshot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Obtiene el perfil del usuario autenticado
+         * @description Devuelve `usuario` y, si existen, los bloques `productor`, `empresa` o `transportista`. `comprador_b2c` y `administrador` no tienen bloque propio.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; cualquier rol autenticado.
+         *     - **Límite de tasa:** esta ruta no tiene límite propio.
+         */
+        get: operations["profileGetMe"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Actualiza el perfil del rol autenticado */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ProfileUpdateRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Perfil actualizado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProfileSnapshot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El bloque no corresponde al rol autenticado */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Actualiza el perfil del rol autenticado
+         * @description Actualiza parcialmente el bloque del rol de la sesión: `productor` para el productor, `empresa` para `comprador_b2b` y `transportista` para el transportista. Debe enviarse exactamente un bloque y con al menos un campo. `comprador_b2c` y `administrador` no tienen perfil editable y enviar el bloque de otro rol también se rechaza (403). `latitud` y `longitud` se envían juntas. El NIT no es editable.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `comprador_b2b`, `transportista` (cada rol edita solo su propio bloque).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` × 3 solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 15 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["profileUpdateMe"];
         trace?: never;
     };
     "/products": {
@@ -1156,80 +1054,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista usuarios con búsqueda y filtros (solo administrador) */
-        get: {
-            parameters: {
-                query?: {
-                    search?: string;
-                    rol?: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
-                    estado?: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Usuarios encontrados con su total y paginación */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUserList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista usuarios con búsqueda y filtros (solo administrador)
+         * @description Lista paginada. `search` busca en nombre, correo, documento y celular (se normaliza y debe quedar con 2 a 80 caracteres); `rol` y `estado` filtran. Devuelve `items`, `total`, `limit` y `offset`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["adminUsersList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1245,83 +1077,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Obtiene el detalle administrativo de un usuario */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Usuario solicitado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUser"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Usuario no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Obtiene el detalle administrativo de un usuario
+         * @description Detalle administrativo: incluye `documento` y `celular`; nunca hash de contraseña ni tokens.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["adminUsersGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1343,94 +1106,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Cambia el estado de un usuario (solo administrador) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateUserStatusRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Estado actualizado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUser"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Usuario no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Intento de auto-modificación o de dejar sin administradores activos */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Cambia el estado de un usuario (solo administrador)
+         * @description Cambia el estado de la cuenta (`ACTIVO`, `INACTIVO` o `SUSPENDIDO`). Un administrador no puede cambiar su propio estado (409) ni dejar al sistema sin administradores `ACTIVO` (409). Al pasar a `INACTIVO` o `SUSPENDIDO` se revocan los refresh tokens del usuario y su access token deja de servir en la siguiente petición. Repetir el estado actual es idempotente. Cada cambio efectivo queda registrado en `audit_events`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["adminUsersUpdateStatus"];
         trace?: never;
     };
     "/admin/users/{id}/role": {
@@ -1446,94 +1130,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Cambia el rol de un usuario (solo administrador) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateUserRoleRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Rol actualizado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUser"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Usuario no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Intento de auto-modificación o de dejar sin administradores activos */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Cambia el rol de un usuario (solo administrador)
+         * @description `rol` debe ser uno de `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`, `administrador`; otro valor responde 422 `ROLE_NOT_FOUND`. Un administrador no puede cambiar su propio rol (409) ni quitar `administrador` al último administrador `ACTIVO` (409). Asignar `productor`, `comprador_b2b` o `transportista` exige que el usuario ya tenga el perfil correspondiente (409). Un cambio efectivo revoca los refresh tokens del usuario; reaplicar el rol actual es idempotente. Cada cambio efectivo queda registrado en `audit_events`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["adminUsersUpdateRole"];
         trace?: never;
     };
     "/uploads/signature": {
@@ -1545,60 +1150,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Genera una firma de subida directa a Cloudinary */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Firma de subida */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["UploadSignature"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede subir imágenes de producto */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Cloudinary no configurado en este entorno */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Genera una firma de subida directa a Cloudinary
+         * @description Firma de corta duración para subir imágenes (jpg, jpeg, png, webp, avif; máximo 10 MB) a la carpeta `<CLOUDINARY_UPLOAD_FOLDER>/<id del usuario>`. El secreto de Cloudinary nunca sale del servidor. Sin credenciales de Cloudinary en el entorno responde 503.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["uploadsCreateSignature"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2644,6 +2204,458 @@ export interface operations {
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    profileGetMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Perfil del usuario */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProfileSnapshot"];
+                        /** @example Perfil obtenido correctamente */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la cuenta de la sesión ya no existe (solo por una carrera entre la validación de sesión y la lectura). */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    profileUpdateMe: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Perfil actualizado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProfileSnapshot"];
+                        /** @example Perfil actualizado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el bloque enviado no corresponde al rol de la sesión, o el rol no tiene perfil editable. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la cuenta no tiene la fila de perfil del rol (productor, empresa o transportista) que se intenta editar. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `CONFLICT`: la placa del transportista ya está registrada. */
+            409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersList: {
+        parameters: {
+            query?: {
+                search?: string;
+                rol?: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
+                estado?: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usuarios encontrados con su total y paginación */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUserList"];
+                        /** @example Usuarios obtenidos correctamente */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador (UUID v4) del usuario. */
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usuario solicitado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUser"];
+                        /** @example Usuario obtenido correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el usuario no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersUpdateStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del usuario. */
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserStatusRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Estado actualizado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUser"];
+                        /** @example Estado del usuario actualizado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el usuario no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `CONFLICT`: el administrador intenta cambiar su propio estado o desactivar/suspender al último administrador `ACTIVO`. */
+            409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersUpdateRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del usuario. */
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRoleRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Rol actualizado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUser"];
+                        /** @example Rol del usuario actualizado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el usuario no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `CONFLICT`: cambio del propio rol, último administrador `ACTIVO`, o el usuario no tiene el perfil que exige el rol destino. */
+            409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            /** @description `VALIDATION_ERROR`: cuerpo inválido. `ROLE_NOT_FOUND`: el valor de `rol` no es un rol del sistema. */
+            422: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    uploadsCreateSignature: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Firma de subida */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["UploadSignature"];
+                        /** @example Firma de subida generada */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            /** @description `SERVICE_UNAVAILABLE`: Cloudinary no está configurado en este entorno, o la base de datos no está disponible. El cuerpo no incluye detalles internos. */
+            503: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
 }

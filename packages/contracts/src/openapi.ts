@@ -10,7 +10,6 @@
  * autoritativa siempre es el esquema Zod que consume el servidor.
  */
 import { z } from "zod";
-import { adminUsersQuerySchema } from "./adminUserSchemas";
 
 import { listMyPlotsQuerySchema, nearbyPlotsQuerySchema } from "./plotSchemas";
 
@@ -21,8 +20,11 @@ import {
 
 import type { OpenApiDocument } from "./openapi/support";
 import { API_SERVERS, API_TAGS, buildInfo } from "./openapi/metadata";
+import { adminPaths } from "./openapi/paths/admin";
 import { authPaths } from "./openapi/paths/auth";
 import { buildComponents } from "./openapi/components";
+import { profilePaths } from "./openapi/paths/profile";
+import { uploadsPaths } from "./openapi/paths/uploads";
 
 export type { OpenApiDocument };
 
@@ -60,10 +62,6 @@ const validationErrors = {
   "400": response("Solicitud malformada o cuerpo inválido"),
   "422": response("Reglas de negocio incumplidas (detalles por campo)"),
   "500": response("Error interno del servidor"),
-};
-
-const rateLimited = {
-  "429": response("Demasiadas solicitudes: límite de tasa aplicado"),
 };
 
 /** Parámetro de ruta `id` compartido por los endpoints de una parcela. */
@@ -194,28 +192,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
           },
         },
       },
-      "/profile/me": {
-        get: {
-          tags: ["Profile"],
-          summary: "Obtiene el perfil del usuario autenticado",
-          responses: {
-            "200": response("Perfil del usuario", "ProfileSnapshot"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            ...validationErrors,
-          },
-        },
-        patch: {
-          tags: ["Profile"],
-          summary: "Actualiza el perfil del rol autenticado",
-          requestBody: jsonBody("ProfileUpdateRequestBody"),
-          responses: {
-            "200": response("Perfil actualizado", "ProfileSnapshot"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El bloque no corresponde al rol autenticado"),
-            ...validationErrors,
-          },
-        },
-      },
+      ...profilePaths(),
       "/products": {
         get: {
           tags: ["Marketplace"],
@@ -301,91 +278,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
           },
         },
       },
-      "/admin/users": {
-        get: {
-          tags: ["Admin"],
-          summary: "Lista usuarios con búsqueda y filtros (solo administrador)",
-          parameters: queryParameters(
-            z.toJSONSchema(adminUsersQuerySchema, { io: "input" }),
-          ),
-          responses: {
-            "200": response(
-              "Usuarios encontrados con su total y paginación",
-              "AdminUserList",
-            ),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El usuario no es administrador"),
-            ...validationErrors,
-            ...rateLimited,
-          },
-        },
-      },
-      "/admin/users/{id}": {
-        get: {
-          tags: ["Admin"],
-          summary: "Obtiene el detalle administrativo de un usuario",
-          parameters: [plotIdParameter],
-          responses: {
-            "200": response("Usuario solicitado", "AdminUser"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El usuario no es administrador"),
-            "404": response("Usuario no encontrado"),
-            ...validationErrors,
-            ...rateLimited,
-          },
-        },
-      },
-      "/admin/users/{id}/status": {
-        patch: {
-          tags: ["Admin"],
-          summary: "Cambia el estado de un usuario (solo administrador)",
-          parameters: [plotIdParameter],
-          requestBody: jsonBody("UpdateUserStatusRequestBody"),
-          responses: {
-            "200": response("Estado actualizado", "AdminUser"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El usuario no es administrador"),
-            "404": response("Usuario no encontrado"),
-            "409": response(
-              "Intento de auto-modificación o de dejar sin administradores activos",
-            ),
-            ...validationErrors,
-            ...rateLimited,
-          },
-        },
-      },
-      "/admin/users/{id}/role": {
-        patch: {
-          tags: ["Admin"],
-          summary: "Cambia el rol de un usuario (solo administrador)",
-          parameters: [plotIdParameter],
-          requestBody: jsonBody("UpdateUserRoleRequestBody"),
-          responses: {
-            "200": response("Rol actualizado", "AdminUser"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El usuario no es administrador"),
-            "404": response("Usuario no encontrado"),
-            "409": response(
-              "Intento de auto-modificación o de dejar sin administradores activos",
-            ),
-            ...validationErrors,
-            ...rateLimited,
-          },
-        },
-      },
-      "/uploads/signature": {
-        post: {
-          tags: ["Uploads"],
-          summary: "Genera una firma de subida directa a Cloudinary",
-          responses: {
-            "200": response("Firma de subida", "UploadSignature"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El rol no puede subir imágenes de producto"),
-            "429": response("Demasiadas solicitudes: límite de tasa aplicado"),
-            "503": response("Cloudinary no configurado en este entorno"),
-          },
-        },
-      },
+      ...adminPaths(),
+      ...uploadsPaths(),
     },
     components: buildComponents(),
   };
