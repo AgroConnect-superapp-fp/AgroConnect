@@ -47,16 +47,19 @@ hotfix/*    ← corrección urgente (sale de main, vuelve a main y develop)
    [ventanas de merge normales](#ritmo-semanal-y-ventanas-de-merge), y se
    **borra la rama** tras el merge.
 
-> **Protección efectiva**: el repositorio aplica *rulesets* activos — `main`
-> exige Pull Request + todos los checks del CI, y `develop` exige los checks
-> (los pushes directos quedan bloqueados en ambas ramas).
+> **Protección efectiva** (*rulesets* de GitHub, aplicados el 2026-12-04):
 >
-> **Nota (2026-12-03)**: las aprobaciones y revisiones de arriba son la
-> **política del equipo**. La protección técnica vigente en GitHub (*rulesets*)
-> todavía exige **0 aprobaciones**, así que hoy esa política se cumple por
-> acuerdo del equipo y GitHub no la impone. SCRUM-28 («Flujo de trabajo del
-> equipo») se encarga de alinear los *rulesets* con ella; esta nota se retira
-> cuando coincidan.
+> - `develop`: Pull Request obligatorio, **1 aprobación**, los 5 checks del CI (API, frontend, E2E,
+>   alineación de entornos y contratos), hilos de revisión resueltos y merge por `squash` o `merge`.
+> - `main`: Pull Request obligatorio, **2 aprobaciones** y los mismos 5 checks.
+> - En ambas ramas: sin push directo, quien hizo el último push no puede aprobar y una aprobación se
+>   descarta si llegan commits nuevos.
+> - Santiago y Ferrer tienen permiso de escritura para que sus aprobaciones cuenten.
+>
+> **Sigue siendo política del equipo** (GitHub no la impone): las dos revisiones en cambios de
+> seguridad, autenticación, migraciones y contratos hacia `develop`, la matriz de revisores por área,
+> los nombres de rama, las ventanas de merge y el uso de `squash` (los *rulesets* aceptan también
+> `merge`).
 
 ## Gates de calidad (ejecutar antes de cada commit)
 
