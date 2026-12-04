@@ -13,64 +13,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Registra un nuevo usuario (productor, comprador o transportista) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RegisterRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Usuario creado; revisa el correo para verificar la cuenta */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Correo o documento ya registrados */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Registra un nuevo usuario (productor, comprador o transportista)
+         * @description Crea la cuenta en estado `ACTIVO` con el correo sin verificar. No emite sesión: la respuesta no trae cookies; hay que verificar el correo (`authVerifyEmail`) y luego iniciar sesión (`authLogin`). El correo con el enlace de verificación se envía en segundo plano (un fallo del envío no cambia el 201). `rol` admite solo `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`; `administrador` se rechaza con 422. Cada rol exige su bloque (`finca`, `empresa` o `transportista`; 422 si falta).
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authRegister"];
         delete?: never;
         options?: never;
         head?: never;
@@ -86,71 +37,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Autentica un usuario; la sesión se entrega en cookies httpOnly */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["LoginRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Sesión creada; cookies httpOnly emitidas */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Credenciales inválidas */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Correo sin verificar (EMAIL_NOT_VERIFIED) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Autentica un usuario; la sesión se entrega en cookies httpOnly
+         * @description Autentica con correo y contraseña. Solo las cuentas `ACTIVO` con el correo verificado obtienen sesión. Correo inexistente, cuenta `INACTIVO`/`SUSPENDIDO` y contraseña incorrecta devuelven el mismo 401 `INVALID_CREDENTIALS`; con la contraseña correcta y el correo sin verificar devuelve 403 `EMAIL_NOT_VERIFIED`. La sesión viaja solo en las cookies `access_token` y `refresh_token`; el cuerpo trae únicamente `usuario`.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -166,67 +61,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Renueva la sesión con la cookie httpOnly de refresh */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Sesión renovada; cookies httpOnly rotadas */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Refresh token inválido, expirado o revocado */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Correo sin verificar (EMAIL_NOT_VERIFIED) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Renueva la sesión con el refresh token (cookie o cuerpo)
+         * @description Rota el par de tokens. El refresh token se toma del campo `refreshToken` del cuerpo (tiene prioridad) o, si el cuerpo no lo trae, de la cookie `refresh_token`; el navegador envía la cookie solo, por eso el cuerpo es opcional. El token anterior queda rotado: presentar de nuevo un token rotado o revocado revoca toda su familia y responde 401. Sin token por ninguna vía responde 422. La respuesta es igual a la de `authLogin` y reemite ambas cookies.
+         *
+         *     - **Acceso:** no requiere sesión de acceso; exige un refresh token (cookie `refresh_token` o campo `refreshToken` del cuerpo).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` × 10 solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 50 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authRefresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -242,46 +85,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoca la sesión y limpia las cookies */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Sesión revocada */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Revoca la sesión y limpia las cookies
+         * @description Revoca el refresh token recibido (campo `refreshToken` del cuerpo o cookie `refresh_token`) y expira ambas cookies. Es idempotente: con un token presente responde 204 aunque el token sea inválido, esté expirado o ya revocado. Sin token por ninguna vía responde 422.
+         *
+         *     - **Acceso:** no requiere sesión de acceso; exige un refresh token (cookie `refresh_token` o campo `refreshToken` del cuerpo).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authLogout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -297,57 +109,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Envía un correo con el enlace de recuperación */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ForgotPasswordRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Respuesta neutra; no revela si el correo existe */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Envía un correo con el enlace de recuperación
+         * @description Responde siempre 202 con un mensaje neutro, exista o no el correo. Solo las cuentas `ACTIVO` reciben el correo, con un enfriamiento de 5 minutos por cuenta (una solicitud dentro de ese plazo responde 202 sin enviar otro correo). El enlace es `<APP_BASE_URL>/?resetToken=<token>`, de un solo uso y válido 30 minutos. El correo sale por SMTP o, sin `SMTP_HOST`, se escribe como archivo en `MAIL_DIR`.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authForgotPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -363,64 +133,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restablece la contraseña con un token de recuperación */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ResetPasswordRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Contraseña actualizada correctamente */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Token de recuperación inválido o expirado */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Restablece la contraseña con un token de recuperación
+         * @description Cambia la contraseña con el `token` del enlace de recuperación. El token es de un solo uso; inválido, expirado, usado o de una cuenta no `ACTIVO` responde 401 `TOKEN_INVALID`. La nueva contraseña debe cumplir la política (ver el campo `password`); si no la cumple responde 422 sin consumir el token. Al terminar revoca todos los refresh tokens del usuario.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authResetPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -436,64 +157,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verifica el correo con el token del enlace */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["VerifyEmailRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Correo verificado correctamente */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Token de verificación inválido o expirado */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Verifica el correo con el token del enlace
+         * @description Verifica el correo con el `token` del enlace `<APP_BASE_URL>/?verifyToken=<token>`. El token es de un solo uso y vale 24 horas; inválido, expirado, usado o de una cuenta no `ACTIVO` responde 401 `TOKEN_INVALID`. Tras verificar, la cuenta ya puede iniciar sesión.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authVerifyEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -509,57 +181,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reenvía el correo de verificación */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ResendVerificationRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Respuesta neutra; no revela si el correo existe */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Reenvía el correo de verificación
+         * @description Responde siempre 202 con un mensaje neutro. Solo envía si la cuenta existe, está `ACTIVO` y sin verificar. Hay un enfriamiento de 60 segundos por cuenta (el registro cuenta como primer envío) y cada envío invalida los enlaces anteriores.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["authResendVerification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -573,136 +203,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista paginada de las parcelas del agricultor autenticado (solo productor o administrador) */
-        get: {
-            parameters: {
-                query?: {
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcelas del agricultor autenticado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["PlotList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede gestionar parcelas */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista paginada de las parcelas del agricultor autenticado (solo productor o administrador)
+         * @description Devuelve únicamente las parcelas de la sesión: el propietario sale de la sesión, nunca de la petición. Paginación con `limit` y `offset`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["plotsList"];
         put?: never;
-        /** Registra una parcela con su geometría (PostGIS) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreatePlotRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Parcela creada; centroide y área calculados por PostGIS */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Plot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede registrar parcelas */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Registra una parcela con su geometría (PostGIS)
+         * @description El propietario es siempre el usuario de la sesión. La geometría debe ser válida (un anillo, al menos 3 vértices, dentro de Colombia); si no, 422. El centroide y el área los calcula PostGIS.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 10 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["plotsCreate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -716,217 +234,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Obtiene una parcela del agricultor autenticado */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcela solicitada */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Plot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description La parcela pertenece a otro agricultor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Parcela no encontrada */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Obtiene una parcela del agricultor autenticado
+         * @description Una parcela que existe pero pertenece a otro agricultor responde 403 (no 404), para distinguir «no existe» de «no es tuya».
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; cualquier rol autenticado (solo el propietario de la parcela).
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["plotsGet"];
         put?: never;
         post?: never;
-        /** Elimina (soft delete) una parcela del agricultor autenticado */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcela eliminada */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description La parcela pertenece a otro agricultor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Parcela no encontrada */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Elimina (soft delete) una parcela del agricultor autenticado
+         * @description Baja lógica: la fila se marca como eliminada y deja de aparecer en las consultas.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador` (solo el propietario de la parcela).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        delete: operations["plotsDelete"];
         options?: never;
         head?: never;
-        /** Actualiza parcialmente una parcela del agricultor autenticado */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdatePlotRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Parcela actualizada; centroide y área recalculados por PostGIS */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Plot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description La parcela pertenece a otro agricultor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Parcela no encontrada */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Actualiza parcialmente una parcela del agricultor autenticado
+         * @description Envía al menos un campo (si no, 422). Si cambia la geometría, PostGIS recalcula centroide y área.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador` (solo el propietario de la parcela).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["plotsUpdate"];
         trace?: never;
     };
     "/plots/nearby": {
@@ -936,57 +273,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Busca parcelas dentro de un radio alrededor de un punto (PostGIS ST_DWithin) */
-        get: {
-            parameters: {
-                query: {
-                    lat: number;
-                    lng: number;
-                    radius?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcelas dentro del radio de búsqueda, con su distancia en km */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["NearbyPlotList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Busca parcelas dentro de un radio alrededor de un punto (PostGIS ST_DWithin)
+         * @description Búsqueda pública. Devuelve una proyección reducida (sin `farmerId`, `boundary` ni `centroid`) con `distanceKm`, la distancia en km que calcula PostGIS.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["plotsListNearby"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1002,130 +296,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Obtiene el perfil del usuario autenticado */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Perfil del usuario */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProfileSnapshot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Obtiene el perfil del usuario autenticado
+         * @description Devuelve `usuario` y, si existen, los bloques `productor`, `empresa` o `transportista`. `comprador_b2c` y `administrador` no tienen bloque propio.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; cualquier rol autenticado.
+         *     - **Límite de tasa:** esta ruta no tiene límite propio.
+         */
+        get: operations["profileGetMe"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Actualiza el perfil del rol autenticado */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ProfileUpdateRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Perfil actualizado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProfileSnapshot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El bloque no corresponde al rol autenticado */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Actualiza el perfil del rol autenticado
+         * @description Actualiza parcialmente el bloque del rol de la sesión: `productor` para el productor, `empresa` para `comprador_b2b` y `transportista` para el transportista. Debe enviarse exactamente un bloque y con al menos un campo. `comprador_b2c` y `administrador` no tienen perfil editable y enviar el bloque de otro rol también se rechaza (403). `latitud` y `longitud` se envían juntas. El NIT no es editable.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `comprador_b2b`, `transportista` (cada rol edita solo su propio bloque).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` × 3 solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 15 cada 15 minutos); al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["profileUpdateMe"];
         trace?: never;
     };
     "/products": {
@@ -1135,127 +327,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista los productos del marketplace con búsqueda, filtros y paginación */
-        get: {
-            parameters: {
-                query?: {
-                    search?: string;
-                    crop?: "coffee" | "cacao" | "banana" | "sugarcane" | "rice" | "corn" | "cassava" | "oil_palm";
-                    department?: string;
-                    municipality?: string;
-                    certification?: "organic" | "rainforest_alliance" | "fair_trade" | "conventional" | "global_gap";
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Productos del marketplace */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProductList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista los productos del marketplace con búsqueda, filtros y paginación
+         * @description Catálogo público: solo productos con moderación `approved`; no expone el identificador del productor.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["productsList"];
         put?: never;
-        /** Publica un producto (solo productor autenticado) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PublishProductRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Producto publicado */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Product"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede publicar productos */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Publica un producto (productor o administrador)
+         * @description El productor del producto es siempre el usuario de la sesión. Máximo 6 imágenes (422 si se excede). El producto nace pendiente de moderación y no aparece en el catálogo público hasta que un administrador lo apruebe.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 10 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["productsPublish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1269,70 +358,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista productos pendientes de moderación (solo administrador) */
-        get: {
-            parameters: {
-                query?: {
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Productos pendientes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProductList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista productos pendientes de moderación (solo administrador)
+         * @description Cola de moderación: productos en estado `pending`, paginada con `limit` y `offset`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["productsListPending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1354,80 +387,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Aprueba o rechaza un producto (solo administrador) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateProductModerationRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Producto moderado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Product"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Producto no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Aprueba o rechaza un producto (solo administrador)
+         * @description Fija el estado de moderación del producto (`approved` o `rejected`).
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["productsModerate"];
         trace?: never;
     };
     "/products/{id}": {
@@ -1443,80 +411,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Actualiza las imágenes de un producto del propietario */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateProductImagesRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Imágenes actualizadas */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Product"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es propietario ni administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Producto no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Actualiza las imágenes de un producto del propietario
+         * @description Un productor solo edita sus propios productos y su edición devuelve el producto a moderación `pending`; un administrador puede editar cualquiera y no cambia el estado de moderación. Máximo 6 imágenes (422 si se excede).
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador` (el productor solo sobre sus productos).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["productsUpdateImages"];
         trace?: never;
     };
     "/admin/users": {
@@ -1526,80 +429,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista usuarios con búsqueda y filtros (solo administrador) */
-        get: {
-            parameters: {
-                query?: {
-                    search?: string;
-                    rol?: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
-                    estado?: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Usuarios encontrados con su total y paginación */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUserList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista usuarios con búsqueda y filtros (solo administrador)
+         * @description Lista paginada. `search` busca en nombre, correo, documento y celular (se normaliza y debe quedar con 2 a 80 caracteres); `rol` y `estado` filtran. Devuelve `items`, `total`, `limit` y `offset`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["adminUsersList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1615,83 +452,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Obtiene el detalle administrativo de un usuario */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Usuario solicitado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUser"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Usuario no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Obtiene el detalle administrativo de un usuario
+         * @description Detalle administrativo: incluye `documento` y `celular`; nunca hash de contraseña ni tokens.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["adminUsersGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1713,94 +481,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Cambia el estado de un usuario (solo administrador) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateUserStatusRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Estado actualizado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUser"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Usuario no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Intento de auto-modificación o de dejar sin administradores activos */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Cambia el estado de un usuario (solo administrador)
+         * @description Cambia el estado de la cuenta (`ACTIVO`, `INACTIVO` o `SUSPENDIDO`). Un administrador no puede cambiar su propio estado (409) ni dejar al sistema sin administradores `ACTIVO` (409). Al pasar a `INACTIVO` o `SUSPENDIDO` se revocan los refresh tokens del usuario y su access token deja de servir en la siguiente petición. Repetir el estado actual es idempotente. Cada cambio efectivo queda registrado en `audit_events`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["adminUsersUpdateStatus"];
         trace?: never;
     };
     "/admin/users/{id}/role": {
@@ -1816,94 +505,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Cambia el rol de un usuario (solo administrador) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateUserRoleRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Rol actualizado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["AdminUser"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Usuario no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Intento de auto-modificación o de dejar sin administradores activos */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Cambia el rol de un usuario (solo administrador)
+         * @description `rol` debe ser uno de `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`, `administrador`; otro valor responde 422 `ROLE_NOT_FOUND`. Un administrador no puede cambiar su propio rol (409) ni quitar `administrador` al último administrador `ACTIVO` (409). Asignar `productor`, `comprador_b2b` o `transportista` exige que el usuario ya tenga el perfil correspondiente (409). Un cambio efectivo revoca los refresh tokens del usuario; reaplicar el rol actual es idempotente. Cada cambio efectivo queda registrado en `audit_events`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["adminUsersUpdateRole"];
         trace?: never;
     };
     "/uploads/signature": {
@@ -1915,60 +525,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Genera una firma de subida directa a Cloudinary */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Firma de subida */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["UploadSignature"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede subir imágenes de producto */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Demasiadas solicitudes: límite de tasa aplicado */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Cloudinary no configurado en este entorno */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Genera una firma de subida directa a Cloudinary
+         * @description Firma de corta duración para subir imágenes (jpg, jpeg, png, webp, avif; máximo 10 MB) a la carpeta `<CLOUDINARY_UPLOAD_FOLDER>/<id del usuario>`. El secreto de Cloudinary nunca sale del servidor. Sin credenciales de Cloudinary en el entorno responde 503.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["uploadsCreateSignature"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1979,15 +544,73 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Cuerpo de toda respuesta de error. Nunca incluye trazas ni detalles internos.
+         * @example {
+         *       "success": false,
+         *       "error": {
+         *         "code": "VALIDATION_ERROR",
+         *         "message": "Datos incompletos o inválidos",
+         *         "details": [
+         *           "correo: El correo no tiene un formato válido"
+         *         ]
+         *       },
+         *       "correlationId": "3f2b8c0e-6f0a-4c1e-9a53-2d0e1f7b8a41"
+         *     }
+         */
+        ErrorBody: {
+            /** @constant */
+            success: false;
+            error: {
+                /** @description Código estable para pruebas automáticas. Valores posibles (`ErrorCode`): VALIDATION_ERROR, EMAIL_ALREADY_EXISTS, DOCUMENT_ALREADY_EXISTS, PHONE_ALREADY_EXISTS, NIT_ALREADY_EXISTS, ROLE_NOT_FOUND, ROLE_NOT_ALLOWED, USER_ALREADY_EXISTS, INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, TOKEN_INVALID, RATE_LIMITED, SERVICE_UNAVAILABLE, NOT_FOUND, BAD_REQUEST, PAYLOAD_TOO_LARGE, UNAUTHORIZED, FORBIDDEN, CONFLICT, INTERNAL_ERROR. */
+                code: string;
+                /** @description Mensaje en español apto para mostrar al usuario. En errores 5xx es siempre genérico. */
+                message: string;
+                /** @description Solo cuando hay detalle por campo (422 `VALIDATION_ERROR`): un elemento `campo: mensaje` por regla incumplida. */
+                details?: string[];
+            };
+            /** @description Identificador de la petición; coincide con la cabecera `x-correlation-id` y con el log del servidor. */
+            correlationId?: string;
+        };
+        /** @description Proyección pública del usuario (`User.toPublicProfile`): no incluye hash de contraseña, documento ni celular. */
+        PublicUserProfile: {
+            /** @description Identificador (UUID) del usuario. */
+            id: string;
+            nombre: string;
+            correo: string;
+            /**
+             * @description Rol canónico del usuario.
+             * @enum {string}
+             */
+            rol: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
+            /**
+             * @description Estado de la cuenta. Solo `ACTIVO` puede iniciar sesión y usar la API.
+             * @enum {string}
+             */
+            estado: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
+            /** @description `true` cuando el correo ya fue verificado. */
+            verificado: boolean;
+            /** @description Fecha de alta en formato ISO 8601 (UTC). */
+            fechaRegistro: string;
+        };
+        /** @description Contenido de `data` en registro, login y refresh. Los tokens no viajan en el cuerpo: solo en cookies httpOnly. */
+        AuthUserData: {
+            usuario: components["schemas"]["PublicUserProfile"];
+        };
         RegisterRequestBody: {
             nombre: string;
             documento: string;
             /** Format: email */
             correo: string;
             celular: string;
+            /** @description Contraseña en texto plano. Política del dominio (`Password.create`): entre 8 y 72 caracteres, con al menos una letra (A-Z, a-z, vocales con tilde, ü o ñ) y al menos un dígito. El esquema solo comprueba la longitud (8 a 72); la regla de letra y dígito la aplica el caso de uso y responde 422 `VALIDATION_ERROR` («La contraseña debe incluir letras y números»). */
             password: string;
-            /** @enum {string} */
+            /**
+             * @description Rol solicitado. Solo `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`; `administrador` no se acepta (422).
+             * @enum {string}
+             */
             rol: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista";
+            /** @description Datos de la finca. Obligatorio si `rol` es `productor` (422 si falta). */
             finca?: {
                 nombre: string;
                 municipio: string;
@@ -1995,6 +618,7 @@ export interface components {
                 latitud?: number;
                 longitud?: number;
             };
+            /** @description Datos de la empresa. Obligatorio si `rol` es `comprador_b2b` (422 si falta). */
             empresa?: {
                 razonSocial: string;
                 nit: string;
@@ -2004,6 +628,7 @@ export interface components {
                 departamento?: string;
                 municipio?: string;
             };
+            /** @description Datos del vehículo. Obligatorio si `rol` es `transportista` (422 si falta). */
             transportista?: {
                 /** @enum {string} */
                 tipoVehiculo: "camion" | "camioneta" | "moto" | "furgon";
@@ -2015,28 +640,35 @@ export interface components {
                 soatVence: string;
                 licenciaVence: string;
             };
+            /** @description Debe ser `true` (autorización de tratamiento de datos, Ley 1581 de 2012); con `false` responde 422. */
             aceptaTratamientoDatos: boolean;
         };
         LoginRequestBody: {
             /** Format: email */
             correo: string;
+            /** @description Contraseña de la cuenta. El login no aplica la política de contraseñas; solo exige que no esté vacía. */
             password: string;
         };
         RefreshRequestBody: {
-            refreshToken: string;
+            /** @description Refresh token. Es opcional: si se omite, el servidor usa la cookie `refresh_token` (SessionTokenInterceptor). Si llega por ambas vías, prevalece el del cuerpo. Sin token por ninguna vía responde 422 `VALIDATION_ERROR`. */
+            refreshToken?: string;
         };
         LogoutRequestBody: {
-            refreshToken: string;
+            /** @description Refresh token. Es opcional: si se omite, el servidor usa la cookie `refresh_token` (SessionTokenInterceptor). Si llega por ambas vías, prevalece el del cuerpo. Sin token por ninguna vía responde 422 `VALIDATION_ERROR`. */
+            refreshToken?: string;
         };
         ForgotPasswordRequestBody: {
             /** Format: email */
             correo: string;
         };
         ResetPasswordRequestBody: {
+            /** @description Token del enlace de recuperación (`resetToken` de la URL). */
             token: string;
+            /** @description Contraseña en texto plano. Política del dominio (`Password.create`): entre 8 y 72 caracteres, con al menos una letra (A-Z, a-z, vocales con tilde, ü o ñ) y al menos un dígito. El esquema solo comprueba la longitud (8 a 72); la regla de letra y dígito la aplica el caso de uso y responde 422 `VALIDATION_ERROR` («La contraseña debe incluir letras y números»). */
             password: string;
         };
         VerifyEmailRequestBody: {
+            /** @description Token del enlace de verificación (`verifyToken` de la URL). */
             token: string;
         };
         ResendVerificationRequestBody: {
@@ -2174,6 +806,7 @@ export interface components {
             createdAt?: string;
             updatedAt?: string;
         };
+        /** @description Exactamente un bloque (`productor`, `empresa` o `transportista`), el que corresponde al rol de la sesión, con al menos un campo. */
         ProfileUpdateRequestBody: {
             productor?: {
                 nombre?: string;
@@ -2202,17 +835,7 @@ export interface components {
             };
         };
         ProfileSnapshot: {
-            usuario: {
-                id: string;
-                nombre: string;
-                correo: string;
-                /** @enum {string} */
-                rol: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
-                /** @enum {string} */
-                estado: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
-                verificado: boolean;
-                fechaRegistro: string;
-            };
+            usuario: components["schemas"]["PublicUserProfile"];
             productor?: {
                 nombre: string;
                 municipio: string;
@@ -2355,11 +978,1655 @@ export interface components {
         };
         ProductList: components["schemas"]["Product"][];
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description `BAD_REQUEST`: el cuerpo no es JSON válido. `error.message` trae el mensaje del analizador (p. ej. «Unexpected end of JSON input»). */
+        BadRequestBody: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `BAD_REQUEST`: el parámetro de ruta `id` no es un UUID v4 (mensaje «Validation failed (uuid v 4 is expected)»). */
+        BadRequestPath: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `BAD_REQUEST`: el cuerpo no es JSON válido (`error.message` trae el mensaje del analizador) o el parámetro de ruta `id` no es un UUID v4 (mensaje «Validation failed (uuid v 4 is expected)»). */
+        BadRequestBodyOrPath: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `TOKEN_INVALID`: falta la cookie `access_token`, expiró, su firma, emisor o audiencia no son válidos, la cuenta ya no está `ACTIVO` o su rol cambió desde que se emitió el token. */
+        Unauthenticated: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `PAYLOAD_TOO_LARGE`: el cuerpo JSON supera el límite de 32 kb. */
+        PayloadTooLarge: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `VALIDATION_ERROR`: el cuerpo o la query incumplen el esquema o una regla de negocio. `error.details` trae un elemento `campo: mensaje` por regla incumplida. */
+        ValidationFailed: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `RATE_LIMITED`: se superó el límite de tasa de la ruta (contador por IP y por ruta). El bloqueo dura lo que indica `Retry-After`. Ver la descripción de la operación. */
+        RateLimited: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `INTERNAL_ERROR`: error no controlado. El cuerpo nunca expone trazas ni detalles internos; usa `correlationId` para buscarlo en el log. */
+        InternalError: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description `SERVICE_UNAVAILABLE`: la base de datos no está disponible. El cuerpo no incluye detalles internos. */
+        ServiceUnavailable: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+    };
+    parameters: {
+        /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+        XRequestedWith: "XMLHttpRequest";
+        /** @description Identificador (UUID v4) de la parcela. */
+        PlotId: string;
+        /** @description Identificador (UUID v4) del producto. */
+        ProductId: string;
+        /** @description Identificador (UUID v4) del usuario. */
+        UserId: string;
+    };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Identificador de la petición: el valor enviado por el cliente en `x-correlation-id` si cumple `^[A-Za-z0-9._-]{1,64}$`; si no, un UUID generado por el servidor. Coincide con `correlationId` del cuerpo de error y con el log. */
+        CorrelationId: string;
+        /** @description Solicitudes permitidas a esta ruta en cada ventana. Los navegadores no pueden leerla entre sitios (CORS solo expone `x-correlation-id`). */
+        RateLimitLimit: number;
+        /** @description Solicitudes que quedan antes del bloqueo de la ruta. */
+        RateLimitRemaining: number;
+        /** @description Segundos hasta que vence el contador actual de la ruta. */
+        RateLimitReset: number;
+        /** @description Segundos hasta que termina el bloqueo de la ruta (solo en 429). */
+        RetryAfter: number;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export type operations = Record<string, never>;
+export interface operations {
+    authRegister: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Usuario creado, sin sesión (no se emiten cookies). Revisa el correo para verificar la cuenta. */
+            201: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AuthUserData"];
+                        /** @example Registro exitoso. Revisa tu correo para verificar la cuenta. */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`). */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflicto de unicidad. `error.code`: `EMAIL_ALREADY_EXISTS`, `DOCUMENT_ALREADY_EXISTS`, `PHONE_ALREADY_EXISTS`, `NIT_ALREADY_EXISTS` (empresa), `CONFLICT` (placa del transportista) o `USER_ALREADY_EXISTS` (violación de unicidad no identificada). */
+            409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            /** @description `VALIDATION_ERROR`: esquema inválido (`error.details`), contraseña sin letra y número, `aceptaTratamientoDatos` en `false` o falta el bloque del rol. `ROLE_NOT_FOUND`: el rol no existe en la base de datos. */
+            422: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    authLogin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Sesión creada; cookies httpOnly emitidas. */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    /** @description Dos cabeceras Set-Cookie httpOnly: `access_token` (Path=/api/v1, vida = JWT_ACCESS_EXPIRES_IN, 15 min por defecto) y `refresh_token` (Path=/api/v1/auth, vida = JWT_REFRESH_EXPIRES_IN, 7 días por defecto). En producción llevan Secure y SameSite=None; fuera de producción, SameSite=Lax sin Secure. */
+                    "Set-Cookie"?: string;
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AuthUserData"];
+                        /** @example Inicio de sesión exitoso */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description `INVALID_CREDENTIALS`: correo inexistente, cuenta no `ACTIVO` (`INACTIVO` o `SUSPENDIDO`) o contraseña incorrecta; las tres causas responden igual. */
+            401: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: credenciales correctas pero el correo no está verificado. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    authRefresh: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Opcional: el refresh token también puede viajar en la cookie `refresh_token`. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Sesión renovada; cookies httpOnly rotadas. */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    /** @description Dos cabeceras Set-Cookie httpOnly: `access_token` (Path=/api/v1, vida = JWT_ACCESS_EXPIRES_IN, 15 min por defecto) y `refresh_token` (Path=/api/v1/auth, vida = JWT_REFRESH_EXPIRES_IN, 7 días por defecto). En producción llevan Secure y SameSite=None; fuera de producción, SameSite=Lax sin Secure. */
+                    "Set-Cookie"?: string;
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AuthUserData"];
+                        /** @example Token renovado */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description `TOKEN_INVALID`: token desconocido, con firma, tipo o expiración inválidos, ya rotado o revocado (revoca toda la familia), expirado, o de una cuenta no `ACTIVO`. */
+            401: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta del token no tiene el correo verificado. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    authLogout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Opcional: el refresh token también puede viajar en la cookie `refresh_token`. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LogoutRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Sesión revocada; cookies expiradas. */
+            204: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    /** @description Expira `access_token` (Path=/api/v1) y `refresh_token` (Path=/api/v1/auth) con los mismos atributos con que se emitieron. */
+                    "Set-Cookie"?: string;
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`). */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    authForgotPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Respuesta neutra; no revela si el correo existe. */
+            202: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: null;
+                        /** @example Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`). */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    authResetPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Contraseña actualizada correctamente; las sesiones previas quedan revocadas. */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: null;
+                        /** @example Contraseña actualizada correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description `TOKEN_INVALID`: token de recuperación inválido, expirado, ya usado o de una cuenta no `ACTIVO`. */
+            401: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`). */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    authVerifyEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Correo verificado correctamente. */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: null;
+                        /** @example Correo verificado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description `TOKEN_INVALID`: token de verificación inválido, expirado, ya usado o de una cuenta no `ACTIVO`. */
+            401: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`). */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    authResendVerification: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendVerificationRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Respuesta neutra; no revela si el correo existe. */
+            202: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: null;
+                        /** @example Si el correo está registrado y sin verificar, recibirás un nuevo enlace de verificación */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`). */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsList: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcelas del agricultor autenticado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["PlotList"];
+                        /** @example Parcelas del agricultor obtenidas */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsCreate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlotRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Parcela creada; centroide y área calculados por PostGIS */
+            201: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Plot"];
+                        /** @example Parcela registrada correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador (UUID v4) de la parcela. */
+                id: components["parameters"]["PlotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcela solicitada */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Plot"];
+                        /** @example Parcela obtenida correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: la parcela pertenece a otro agricultor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la parcela no existe o fue eliminada. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsDelete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) de la parcela. */
+                id: components["parameters"]["PlotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcela eliminada */
+            204: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`; (4) `FORBIDDEN`: la parcela pertenece a otro agricultor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la parcela no existe o ya fue eliminada. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) de la parcela. */
+                id: components["parameters"]["PlotId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlotRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Parcela actualizada; centroide y área recalculados por PostGIS */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Plot"];
+                        /** @example Parcela actualizada correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`; (4) `FORBIDDEN`: la parcela pertenece a otro agricultor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la parcela no existe o fue eliminada. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsListNearby: {
+        parameters: {
+            query: {
+                lat: number;
+                lng: number;
+                radius?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcelas dentro del radio de búsqueda, con su distancia en km */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["NearbyPlotList"];
+                        /** @example Búsqueda de parcelas cercanas realizada */
+                        message: string;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    profileGetMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Perfil del usuario */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProfileSnapshot"];
+                        /** @example Perfil obtenido correctamente */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la cuenta de la sesión ya no existe (solo por una carrera entre la validación de sesión y la lectura). */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    profileUpdateMe: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Perfil actualizado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProfileSnapshot"];
+                        /** @example Perfil actualizado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el bloque enviado no corresponde al rol de la sesión, o el rol no tiene perfil editable. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la cuenta no tiene la fila de perfil del rol (productor, empresa o transportista) que se intenta editar. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `CONFLICT`: la placa del transportista ya está registrada. */
+            409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsList: {
+        parameters: {
+            query?: {
+                search?: string;
+                crop?: "coffee" | "cacao" | "banana" | "sugarcane" | "rice" | "corn" | "cassava" | "oil_palm";
+                department?: string;
+                municipality?: string;
+                certification?: "organic" | "rainforest_alliance" | "fair_trade" | "conventional" | "global_gap";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Productos del marketplace */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProductList"];
+                        /** @example Productos del marketplace obtenidos */
+                        message: string;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsPublish: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishProductRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Producto publicado */
+            201: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Product"];
+                        /** @example Producto publicado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsListPending: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Productos pendientes */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProductList"];
+                        /** @example Productos pendientes de moderación */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsModerate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del producto. */
+                id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductModerationRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Producto moderado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Product"];
+                        /** @example Producto aprobado */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el producto no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsUpdateImages: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del producto. */
+                id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductImagesRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Imágenes actualizadas */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Product"];
+                        /** @example Imágenes del producto actualizadas */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`; (4) `FORBIDDEN`: el producto pertenece a otro productor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el producto no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersList: {
+        parameters: {
+            query?: {
+                search?: string;
+                rol?: "productor" | "comprador_b2c" | "comprador_b2b" | "transportista" | "administrador";
+                estado?: "ACTIVO" | "INACTIVO" | "SUSPENDIDO";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usuarios encontrados con su total y paginación */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUserList"];
+                        /** @example Usuarios obtenidos correctamente */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador (UUID v4) del usuario. */
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usuario solicitado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUser"];
+                        /** @example Usuario obtenido correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el usuario no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersUpdateStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del usuario. */
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserStatusRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Estado actualizado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUser"];
+                        /** @example Estado del usuario actualizado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el usuario no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `CONFLICT`: el administrador intenta cambiar su propio estado o desactivar/suspender al último administrador `ACTIVO`. */
+            409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    adminUsersUpdateRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del usuario. */
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRoleRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Rol actualizado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["AdminUser"];
+                        /** @example Rol del usuario actualizado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el usuario no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `CONFLICT`: cambio del propio rol, último administrador `ACTIVO`, o el usuario no tiene el perfil que exige el rol destino. */
+            409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            /** @description `VALIDATION_ERROR`: cuerpo inválido. `ROLE_NOT_FOUND`: el valor de `rol` no es un rol del sistema. */
+            422: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    uploadsCreateSignature: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Firma de subida */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["UploadSignature"];
+                        /** @example Firma de subida generada */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            /** @description `SERVICE_UNAVAILABLE`: Cloudinary no está configurado en este entorno, o la base de datos no está disponible. El cuerpo no incluye detalles internos. */
+            503: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+}
