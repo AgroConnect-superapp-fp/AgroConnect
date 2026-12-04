@@ -1,3 +1,13 @@
-# Propietario único del proyecto formativo: toda revisión pasa por el autor.
-# Se usa para asignar revisores automáticamente en cada Pull Request.
-* @NFGS
+# Propietarios por área, según la matriz de revisores de CONTRIBUTING.md.
+# GitHub solicita la revisión de estas personas en cada PR que toca la ruta
+# (el autor no se solicita a sí mismo). La aprobación obligatoria la fijan los
+# rulesets de `develop` y `main`; este archivo no la sustituye.
+# La última regla que coincide con una ruta es la que aplica.
+*                        @NFGS @tovarsantiagopalacio-debug @Ferrer007
+/frontend/               @tovarsantiagopalacio-debug @NFGS
+/apps/api/               @NFGS @tovarsantiagopalacio-debug @Ferrer007
+/packages/contracts/     @NFGS @tovarsantiagopalacio-debug @Ferrer007
+/apps/api/prisma/        @tovarsantiagopalacio-debug @Ferrer007 @NFGS
+/database/               @tovarsantiagopalacio-debug @Ferrer007 @NFGS
+/docs/                   @tovarsantiagopalacio-debug @NFGS @Ferrer007
+/.github/                @NFGS @tovarsantiagopalacio-debug @Ferrer007
