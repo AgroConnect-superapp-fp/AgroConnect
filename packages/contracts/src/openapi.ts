@@ -9,87 +9,18 @@
  * representables en JSON Schema y se omiten del documento; la validación
  * autoritativa siempre es el esquema Zod que consume el servidor.
  */
-import { z } from "zod";
-
-import { listMyPlotsQuerySchema, nearbyPlotsQuerySchema } from "./plotSchemas";
-
-import {
-  pendingProductsQuerySchema,
-  productsQuerySchema,
-} from "./productSchemas";
 
 import type { OpenApiDocument } from "./openapi/support";
 import { API_SERVERS, API_TAGS, buildInfo } from "./openapi/metadata";
 import { adminPaths } from "./openapi/paths/admin";
 import { authPaths } from "./openapi/paths/auth";
 import { buildComponents } from "./openapi/components";
+import { plotsPaths } from "./openapi/paths/plots";
+import { productsPaths } from "./openapi/paths/products";
 import { profilePaths } from "./openapi/paths/profile";
 import { uploadsPaths } from "./openapi/paths/uploads";
 
 export type { OpenApiDocument };
-
-const jsonBody = (schemaRef: string) => ({
-  required: true,
-  content: {
-    "application/json": {
-      schema: { $ref: `#/components/schemas/${schemaRef}` },
-    },
-  },
-});
-
-const response = (description: string, schemaRef?: string) => ({
-  description,
-  ...(schemaRef
-    ? {
-        content: {
-          "application/json": {
-            schema: {
-              type: "object",
-              required: ["success", "data", "message"],
-              properties: {
-                success: { type: "boolean", const: true },
-                data: { $ref: `#/components/schemas/${schemaRef}` },
-                message: { type: "string" },
-              },
-            },
-          },
-        },
-      }
-    : {}),
-});
-
-const validationErrors = {
-  "400": response("Solicitud malformada o cuerpo inválido"),
-  "422": response("Reglas de negocio incumplidas (detalles por campo)"),
-  "500": response("Error interno del servidor"),
-};
-
-/** Parámetro de ruta `id` compartido por los endpoints de una parcela. */
-const plotIdParameter = {
-  name: "id",
-  in: "path" as const,
-  required: true,
-  schema: { type: "string", format: "uuid" },
-};
-
-/**
- * Convierte el JSON Schema de un objeto Zod en parámetros `in: query` de
- * OpenAPI (uno por propiedad). Los campos con `.default()` no son obligatorios.
- */
-const queryParameters = (jsonSchema: Record<string, unknown>) => {
-  const properties = (jsonSchema.properties ?? {}) as Record<
-    string,
-    Record<string, unknown>
-  >;
-  const required = new Set((jsonSchema.required ?? []) as string[]);
-
-  return Object.entries(properties).map(([name, schema]) => ({
-    name,
-    in: "query" as const,
-    required: required.has(name),
-    schema,
-  }));
-};
 
 export function buildOpenApiDocument(): OpenApiDocument {
   return {
@@ -99,185 +30,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
     tags: API_TAGS,
     paths: {
       ...authPaths(),
-      "/plots": {
-        get: {
-          tags: ["Geography"],
-          summary:
-            "Lista paginada de las parcelas del agricultor autenticado (solo productor o administrador)",
-          parameters: queryParameters(
-            z.toJSONSchema(listMyPlotsQuerySchema, { io: "input" }),
-          ),
-          responses: {
-            "200": response("Parcelas del agricultor autenticado", "PlotList"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El rol no puede gestionar parcelas"),
-            ...validationErrors,
-          },
-        },
-        post: {
-          tags: ["Geography"],
-          summary: "Registra una parcela con su geometría (PostGIS)",
-          requestBody: jsonBody("CreatePlotRequestBody"),
-          responses: {
-            "201": response(
-              "Parcela creada; centroide y área calculados por PostGIS",
-              "Plot",
-            ),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El rol no puede registrar parcelas"),
-            ...validationErrors,
-          },
-        },
-      },
-      "/plots/{id}": {
-        get: {
-          tags: ["Geography"],
-          summary: "Obtiene una parcela del agricultor autenticado",
-          parameters: [plotIdParameter],
-          responses: {
-            "200": response("Parcela solicitada", "Plot"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("La parcela pertenece a otro agricultor"),
-            "404": response("Parcela no encontrada"),
-            ...validationErrors,
-          },
-        },
-        patch: {
-          tags: ["Geography"],
-          summary:
-            "Actualiza parcialmente una parcela del agricultor autenticado",
-          parameters: [plotIdParameter],
-          requestBody: jsonBody("UpdatePlotRequestBody"),
-          responses: {
-            "200": response(
-              "Parcela actualizada; centroide y área recalculados por PostGIS",
-              "Plot",
-            ),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("La parcela pertenece a otro agricultor"),
-            "404": response("Parcela no encontrada"),
-            ...validationErrors,
-          },
-        },
-        delete: {
-          tags: ["Geography"],
-          summary:
-            "Elimina (soft delete) una parcela del agricultor autenticado",
-          parameters: [plotIdParameter],
-          responses: {
-            "204": { description: "Parcela eliminada" },
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("La parcela pertenece a otro agricultor"),
-            "404": response("Parcela no encontrada"),
-            ...validationErrors,
-          },
-        },
-      },
-      "/plots/nearby": {
-        get: {
-          tags: ["Geography"],
-          summary:
-            "Busca parcelas dentro de un radio alrededor de un punto (PostGIS ST_DWithin)",
-          // `io: 'input'`: el documento describe lo que el cliente envía; el
-          // campo con `.default()` (radius) no es obligatorio en la query.
-          parameters: queryParameters(
-            z.toJSONSchema(nearbyPlotsQuerySchema, { io: "input" }),
-          ),
-          responses: {
-            "200": response(
-              "Parcelas dentro del radio de búsqueda, con su distancia en km",
-              "NearbyPlotList",
-            ),
-            ...validationErrors,
-          },
-        },
-      },
+      ...plotsPaths(),
       ...profilePaths(),
-      "/products": {
-        get: {
-          tags: ["Marketplace"],
-          summary:
-            "Lista los productos del marketplace con búsqueda, filtros y paginación",
-          parameters: queryParameters(
-            z.toJSONSchema(productsQuerySchema, { io: "input" }),
-          ),
-          responses: {
-            "200": response("Productos del marketplace", "ProductList"),
-            ...validationErrors,
-          },
-        },
-        post: {
-          tags: ["Marketplace"],
-          summary: "Publica un producto (solo productor autenticado)",
-          requestBody: jsonBody("PublishProductRequestBody"),
-          responses: {
-            "201": response("Producto publicado", "Product"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El rol no puede publicar productos"),
-            ...validationErrors,
-          },
-        },
-      },
-      "/products/pending": {
-        get: {
-          tags: ["Marketplace"],
-          summary:
-            "Lista productos pendientes de moderación (solo administrador)",
-          parameters: queryParameters(
-            z.toJSONSchema(pendingProductsQuerySchema, { io: "input" }),
-          ),
-          responses: {
-            "200": response("Productos pendientes", "ProductList"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El usuario no es administrador"),
-            ...validationErrors,
-          },
-        },
-      },
-      "/products/{id}/moderation": {
-        patch: {
-          tags: ["Marketplace"],
-          summary: "Aprueba o rechaza un producto (solo administrador)",
-          parameters: [
-            {
-              name: "id",
-              in: "path",
-              required: true,
-              schema: { type: "string", format: "uuid" },
-            },
-          ],
-          requestBody: jsonBody("UpdateProductModerationRequestBody"),
-          responses: {
-            "200": response("Producto moderado", "Product"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El usuario no es administrador"),
-            "404": response("Producto no encontrado"),
-            ...validationErrors,
-          },
-        },
-      },
-      "/products/{id}": {
-        patch: {
-          tags: ["Marketplace"],
-          summary: "Actualiza las imágenes de un producto del propietario",
-          parameters: [
-            {
-              name: "id",
-              in: "path",
-              required: true,
-              schema: { type: "string", format: "uuid" },
-            },
-          ],
-          requestBody: jsonBody("UpdateProductImagesRequestBody"),
-          responses: {
-            "200": response("Imágenes actualizadas", "Product"),
-            "401": response("Sesión ausente, expirada o inválida"),
-            "403": response("El usuario no es propietario ni administrador"),
-            "404": response("Producto no encontrado"),
-            ...validationErrors,
-          },
-        },
-      },
+      ...productsPaths(),
       ...adminPaths(),
       ...uploadsPaths(),
     },

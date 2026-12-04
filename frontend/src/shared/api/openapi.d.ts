@@ -203,136 +203,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista paginada de las parcelas del agricultor autenticado (solo productor o administrador) */
-        get: {
-            parameters: {
-                query?: {
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcelas del agricultor autenticado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["PlotList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede gestionar parcelas */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista paginada de las parcelas del agricultor autenticado (solo productor o administrador)
+         * @description Devuelve únicamente las parcelas de la sesión: el propietario sale de la sesión, nunca de la petición. Paginación con `limit` y `offset`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["plotsList"];
         put?: never;
-        /** Registra una parcela con su geometría (PostGIS) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreatePlotRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Parcela creada; centroide y área calculados por PostGIS */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Plot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede registrar parcelas */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Registra una parcela con su geometría (PostGIS)
+         * @description El propietario es siempre el usuario de la sesión. La geometría debe ser válida (un anillo, al menos 3 vértices, dentro de Colombia); si no, 422. El centroide y el área los calcula PostGIS.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 10 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["plotsCreate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -346,217 +234,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Obtiene una parcela del agricultor autenticado */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcela solicitada */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Plot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description La parcela pertenece a otro agricultor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Parcela no encontrada */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Obtiene una parcela del agricultor autenticado
+         * @description Una parcela que existe pero pertenece a otro agricultor responde 403 (no 404), para distinguir «no existe» de «no es tuya».
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; cualquier rol autenticado (solo el propietario de la parcela).
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["plotsGet"];
         put?: never;
         post?: never;
-        /** Elimina (soft delete) una parcela del agricultor autenticado */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcela eliminada */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description La parcela pertenece a otro agricultor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Parcela no encontrada */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Elimina (soft delete) una parcela del agricultor autenticado
+         * @description Baja lógica: la fila se marca como eliminada y deja de aparecer en las consultas.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador` (solo el propietario de la parcela).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        delete: operations["plotsDelete"];
         options?: never;
         head?: never;
-        /** Actualiza parcialmente una parcela del agricultor autenticado */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdatePlotRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Parcela actualizada; centroide y área recalculados por PostGIS */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Plot"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description La parcela pertenece a otro agricultor */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Parcela no encontrada */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Actualiza parcialmente una parcela del agricultor autenticado
+         * @description Envía al menos un campo (si no, 422). Si cambia la geometría, PostGIS recalcula centroide y área.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador` (solo el propietario de la parcela).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["plotsUpdate"];
         trace?: never;
     };
     "/plots/nearby": {
@@ -566,57 +273,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Busca parcelas dentro de un radio alrededor de un punto (PostGIS ST_DWithin) */
-        get: {
-            parameters: {
-                query: {
-                    lat: number;
-                    lng: number;
-                    radius?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Parcelas dentro del radio de búsqueda, con su distancia en km */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["NearbyPlotList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Busca parcelas dentro de un radio alrededor de un punto (PostGIS ST_DWithin)
+         * @description Búsqueda pública. Devuelve una proyección reducida (sin `farmerId`, `boundary` ni `centroid`) con `distanceKm`, la distancia en km que calcula PostGIS.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["plotsListNearby"];
         put?: never;
         post?: never;
         delete?: never;
@@ -663,127 +327,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista los productos del marketplace con búsqueda, filtros y paginación */
-        get: {
-            parameters: {
-                query?: {
-                    search?: string;
-                    crop?: "coffee" | "cacao" | "banana" | "sugarcane" | "rice" | "corn" | "cassava" | "oil_palm";
-                    department?: string;
-                    municipality?: string;
-                    certification?: "organic" | "rainforest_alliance" | "fair_trade" | "conventional" | "global_gap";
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Productos del marketplace */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProductList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista los productos del marketplace con búsqueda, filtros y paginación
+         * @description Catálogo público: solo productos con moderación `approved`; no expone el identificador del productor.
+         *
+         *     - **Acceso:** pública, no requiere sesión.
+         *     - **Límite de tasa:** 60 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["productsList"];
         put?: never;
-        /** Publica un producto (solo productor autenticado) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PublishProductRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Producto publicado */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Product"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El rol no puede publicar productos */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Publica un producto (productor o administrador)
+         * @description El productor del producto es siempre el usuario de la sesión. Máximo 6 imágenes (422 si se excede). El producto nace pendiente de moderación y no aparece en el catálogo público hasta que un administrador lo apruebe.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 10 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        post: operations["productsPublish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -797,70 +358,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista productos pendientes de moderación (solo administrador) */
-        get: {
-            parameters: {
-                query?: {
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Productos pendientes */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["ProductList"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Lista productos pendientes de moderación (solo administrador)
+         * @description Cola de moderación: productos en estado `pending`, paginada con `limit` y `offset`.
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        get: operations["productsListPending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -882,80 +387,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Aprueba o rechaza un producto (solo administrador) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateProductModerationRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Producto moderado */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Product"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Producto no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Aprueba o rechaza un producto (solo administrador)
+         * @description Fija el estado de moderación del producto (`approved` o `rejected`).
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `administrador`.
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 30 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["productsModerate"];
         trace?: never;
     };
     "/products/{id}": {
@@ -971,80 +411,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Actualiza las imágenes de un producto del propietario */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateProductImagesRequestBody"];
-                };
-            };
-            responses: {
-                /** @description Imágenes actualizadas */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @constant */
-                            success: true;
-                            data: components["schemas"]["Product"];
-                            message: string;
-                        };
-                    };
-                };
-                /** @description Solicitud malformada o cuerpo inválido */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sesión ausente, expirada o inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description El usuario no es propietario ni administrador */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Producto no encontrado */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Reglas de negocio incumplidas (detalles por campo) */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Error interno del servidor */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        /**
+         * Actualiza las imágenes de un producto del propietario
+         * @description Un productor solo edita sus propios productos y su edición devuelve el producto a moderación `pending`; un administrador puede editar cualquiera y no cambia el estado de moderación. Máximo 6 imágenes (422 si se excede).
+         *
+         *     - **Acceso:** sesión por cookie `access_token`; solo `productor`, `administrador` (el productor solo sobre sus productos).
+         *     - **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).
+         *     - **Límite de tasa:** 20 solicitudes por minuto por IP; al superarlo, 429 con `Retry-After`.
+         */
+        patch: operations["productsUpdateImages"];
         trace?: never;
     };
     "/admin/users": {
@@ -2206,6 +1581,324 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    plotsList: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcelas del agricultor autenticado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["PlotList"];
+                        /** @example Parcelas del agricultor obtenidas */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsCreate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlotRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Parcela creada; centroide y área calculados por PostGIS */
+            201: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Plot"];
+                        /** @example Parcela registrada correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador (UUID v4) de la parcela. */
+                id: components["parameters"]["PlotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcela solicitada */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Plot"];
+                        /** @example Parcela obtenida correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: la parcela pertenece a otro agricultor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la parcela no existe o fue eliminada. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsDelete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) de la parcela. */
+                id: components["parameters"]["PlotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcela eliminada */
+            204: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`; (4) `FORBIDDEN`: la parcela pertenece a otro agricultor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la parcela no existe o ya fue eliminada. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) de la parcela. */
+                id: components["parameters"]["PlotId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlotRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Parcela actualizada; centroide y área recalculados por PostGIS */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Plot"];
+                        /** @example Parcela actualizada correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`; (4) `FORBIDDEN`: la parcela pertenece a otro agricultor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: la parcela no existe o fue eliminada. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    plotsListNearby: {
+        parameters: {
+            query: {
+                lat: number;
+                lng: number;
+                radius?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parcelas dentro del radio de búsqueda, con su distancia en km */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["NearbyPlotList"];
+                        /** @example Búsqueda de parcelas cercanas realizada */
+                        message: string;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     profileGetMe: {
         parameters: {
             query?: never;
@@ -2315,6 +2008,284 @@ export interface operations {
             };
             /** @description `CONFLICT`: la placa del transportista ya está registrada. */
             409: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsList: {
+        parameters: {
+            query?: {
+                search?: string;
+                crop?: "coffee" | "cacao" | "banana" | "sugarcane" | "rice" | "corn" | "cassava" | "oil_palm";
+                department?: string;
+                municipality?: string;
+                certification?: "organic" | "rainforest_alliance" | "fair_trade" | "conventional" | "global_gap";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Productos del marketplace */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProductList"];
+                        /** @example Productos del marketplace obtenidos */
+                        message: string;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsPublish: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishProductRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Producto publicado */
+            201: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Product"];
+                        /** @example Producto publicado correctamente */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsListPending: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Productos pendientes */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["ProductList"];
+                        /** @example Productos pendientes de moderación */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (2) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsModerate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del producto. */
+                id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductModerationRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Producto moderado */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Product"];
+                        /** @example Producto aprobado */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `administrador`. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el producto no existe. */
+            404: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    productsUpdateImages: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Obligatoria en todo método mutante (POST, PUT, PATCH, DELETE): valor exacto `XMLHttpRequest`; si falta, 403 `FORBIDDEN`. Regla de origen (CsrfGuard): si la petición trae `Origin` (o, en su defecto, `Referer`), ese origen debe estar en `CORS_ORIGIN`; si no, 403 `FORBIDDEN`. Sin `Origin` ni `Referer` (clientes que no son navegador) solo se exige la cabecera. GET, HEAD y OPTIONS no están sujetos a esta regla. */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                /** @description Identificador (UUID v4) del producto. */
+                id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductImagesRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Imágenes actualizadas */
+            200: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    "X-RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "X-RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        data: components["schemas"]["Product"];
+                        /** @example Imágenes del producto actualizadas */
+                        message: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestBodyOrPath"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta de la sesión no tiene el correo verificado; (3) `FORBIDDEN`: el rol no es `productor` ni `administrador`; (4) `FORBIDDEN`: el producto pertenece a otro productor. */
+            403: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `NOT_FOUND`: el producto no existe. */
+            404: {
                 headers: {
                     "x-correlation-id": components["headers"]["CorrelationId"];
                     [name: string]: unknown;
