@@ -21,6 +21,7 @@ import {
 
 import type { OpenApiDocument } from "./openapi/support";
 import { API_SERVERS, API_TAGS, buildInfo } from "./openapi/metadata";
+import { authPaths } from "./openapi/paths/auth";
 import { buildComponents } from "./openapi/components";
 
 export type { OpenApiDocument };
@@ -65,20 +66,6 @@ const rateLimited = {
   "429": response("Demasiadas solicitudes: límite de tasa aplicado"),
 };
 
-const authOperation = (
-  summary: string,
-  schemaRef: string,
-  responses: Record<string, unknown>,
-  requiresBody = true,
-) => ({
-  post: {
-    tags: ["Auth"],
-    summary,
-    ...(requiresBody ? { requestBody: jsonBody(schemaRef) } : {}),
-    responses,
-  },
-});
-
 /** Parámetro de ruta `id` compartido por los endpoints de una parcela. */
 const plotIdParameter = {
   name: "id",
@@ -113,88 +100,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     servers: API_SERVERS,
     tags: API_TAGS,
     paths: {
-      "/auth/register": authOperation(
-        "Registra un nuevo usuario (productor, comprador o transportista)",
-        "RegisterRequestBody",
-        {
-          "201": response(
-            "Usuario creado; revisa el correo para verificar la cuenta",
-          ),
-          "409": response("Correo o documento ya registrados"),
-          ...validationErrors,
-          ...rateLimited,
-        },
-      ),
-      "/auth/login": authOperation(
-        "Autentica un usuario; la sesión se entrega en cookies httpOnly",
-        "LoginRequestBody",
-        {
-          "200": response("Sesión creada; cookies httpOnly emitidas"),
-          "401": response("Credenciales inválidas"),
-          "403": response("Correo sin verificar (EMAIL_NOT_VERIFIED)"),
-          ...validationErrors,
-          ...rateLimited,
-        },
-      ),
-      "/auth/refresh": authOperation(
-        "Renueva la sesión con la cookie httpOnly de refresh",
-        "RefreshRequestBody",
-        {
-          "200": response("Sesión renovada; cookies httpOnly rotadas"),
-          "401": response("Refresh token inválido, expirado o revocado"),
-          "403": response("Correo sin verificar (EMAIL_NOT_VERIFIED)"),
-          ...validationErrors,
-          ...rateLimited,
-        },
-        false,
-      ),
-      "/auth/logout": authOperation(
-        "Revoca la sesión y limpia las cookies",
-        "LogoutRequestBody",
-        {
-          "204": response("Sesión revocada"),
-          ...validationErrors,
-        },
-        false,
-      ),
-      "/auth/forgot-password": authOperation(
-        "Envía un correo con el enlace de recuperación",
-        "ForgotPasswordRequestBody",
-        {
-          "202": response("Respuesta neutra; no revela si el correo existe"),
-          ...validationErrors,
-          ...rateLimited,
-        },
-      ),
-      "/auth/reset-password": authOperation(
-        "Restablece la contraseña con un token de recuperación",
-        "ResetPasswordRequestBody",
-        {
-          "200": response("Contraseña actualizada correctamente"),
-          "401": response("Token de recuperación inválido o expirado"),
-          ...validationErrors,
-          ...rateLimited,
-        },
-      ),
-      "/auth/verify-email": authOperation(
-        "Verifica el correo con el token del enlace",
-        "VerifyEmailRequestBody",
-        {
-          "200": response("Correo verificado correctamente"),
-          "401": response("Token de verificación inválido o expirado"),
-          ...validationErrors,
-          ...rateLimited,
-        },
-      ),
-      "/auth/resend-verification": authOperation(
-        "Reenvía el correo de verificación",
-        "ResendVerificationRequestBody",
-        {
-          "202": response("Respuesta neutra; no revela si el correo existe"),
-          ...validationErrors,
-          ...rateLimited,
-        },
-      ),
+      ...authPaths(),
       "/plots": {
         get: {
           tags: ["Geography"],

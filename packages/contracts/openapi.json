@@ -43,7 +43,14 @@
         "tags": [
           "Auth"
         ],
+        "operationId": "authRegister",
         "summary": "Registra un nuevo usuario (productor, comprador o transportista)",
+        "description": "Crea la cuenta en estado `ACTIVO` con el correo sin verificar. No emite sesión: la respuesta no trae cookies; hay que verificar el correo (`authVerifyEmail`) y luego iniciar sesión (`authLogin`). El correo con el enlace de verificación se envía en segundo plano (un fallo del envío no cambia el 201). `rol` admite solo `productor`, `comprador_b2c`, `comprador_b2b`, `transportista`; `administrador` se rechaza con 422. Cada rol exige su bloque (`finca`, `empresa` o `transportista`; 422 si falta).\n\n- **Acceso:** pública, no requiere sesión.\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -54,24 +61,118 @@
             }
           }
         },
+        "security": [],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "201": {
-            "description": "Usuario creado; revisa el correo para verificar la cuenta"
+            "description": "Usuario creado, sin sesión (no se emiten cookies). Revisa el correo para verificar la cuenta.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AuthUserData"
+                    },
+                    "message": {
+                      "type": "string",
+                      "examples": [
+                        "Registro exitoso. Revisa tu correo para verificar la cuenta."
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
+          },
+          "403": {
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`).",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Correo o documento ya registrados"
+            "description": "Conflicto de unicidad. `error.code`: `EMAIL_ALREADY_EXISTS`, `DOCUMENT_ALREADY_EXISTS`, `PHONE_ALREADY_EXISTS`, `NIT_ALREADY_EXISTS` (empresa), `CONFLICT` (placa del transportista) o `USER_ALREADY_EXISTS` (violación de unicidad no identificada).",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "description": "`VALIDATION_ERROR`: esquema inválido (`error.details`), contraseña sin letra y número, `aceptaTratamientoDatos` en `false` o falta el bloque del rol. `ROLE_NOT_FOUND`: el rol no existe en la base de datos.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Demasiadas solicitudes: límite de tasa aplicado"
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -81,7 +182,14 @@
         "tags": [
           "Auth"
         ],
+        "operationId": "authLogin",
         "summary": "Autentica un usuario; la sesión se entrega en cookies httpOnly",
+        "description": "Autentica con correo y contraseña. Solo las cuentas `ACTIVO` con el correo verificado obtienen sesión. Correo inexistente, cuenta `INACTIVO`/`SUSPENDIDO` y contraseña incorrecta devuelven el mismo 401 `INVALID_CREDENTIALS`; con la contraseña correcta y el correo sin verificar devuelve 403 `EMAIL_NOT_VERIFIED`. La sesión viaja solo en las cookies `access_token` y `refresh_token`; el cuerpo trae únicamente `usuario`.\n\n- **Acceso:** pública, no requiere sesión.\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -92,27 +200,112 @@
             }
           }
         },
+        "security": [],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "200": {
-            "description": "Sesión creada; cookies httpOnly emitidas"
+            "description": "Sesión creada; cookies httpOnly emitidas.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Set-Cookie": {
+                "description": "Dos cabeceras Set-Cookie httpOnly: `access_token` (Path=/api/v1, vida = JWT_ACCESS_EXPIRES_IN, 15 min por defecto) y `refresh_token` (Path=/api/v1/auth, vida = JWT_REFRESH_EXPIRES_IN, 7 días por defecto). En producción llevan Secure y SameSite=None; fuera de producción, SameSite=Lax sin Secure.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AuthUserData"
+                    },
+                    "message": {
+                      "type": "string",
+                      "examples": [
+                        "Inicio de sesión exitoso"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
           },
           "401": {
-            "description": "Credenciales inválidas"
+            "description": "`INVALID_CREDENTIALS`: correo inexistente, cuenta no `ACTIVO` (`INACTIVO` o `SUSPENDIDO`) o contraseña incorrecta; las tres causas responden igual.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Correo sin verificar (EMAIL_NOT_VERIFIED)"
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: credenciales correctas pero el correo no está verificado.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
-            "description": "Demasiadas solicitudes: límite de tasa aplicado"
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -122,28 +315,136 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Renueva la sesión con la cookie httpOnly de refresh",
+        "operationId": "authRefresh",
+        "summary": "Renueva la sesión con el refresh token (cookie o cuerpo)",
+        "description": "Rota el par de tokens. El refresh token se toma del campo `refreshToken` del cuerpo (tiene prioridad) o, si el cuerpo no lo trae, de la cookie `refresh_token`; el navegador envía la cookie solo, por eso el cuerpo es opcional. El token anterior queda rotado: presentar de nuevo un token rotado o revocado revoca toda su familia y responde 401. Sin token por ninguna vía responde 422. La respuesta es igual a la de `authLogin` y reemite ambas cookies.\n\n- **Acceso:** no requiere sesión de acceso; exige un refresh token (cookie `refresh_token` o campo `refreshToken` del cuerpo).\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` × 10 solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 50 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Opcional: el refresh token también puede viajar en la cookie `refresh_token`.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequestBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "refreshCookie": []
+          },
+          {}
+        ],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "200": {
-            "description": "Sesión renovada; cookies httpOnly rotadas"
+            "description": "Sesión renovada; cookies httpOnly rotadas.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Set-Cookie": {
+                "description": "Dos cabeceras Set-Cookie httpOnly: `access_token` (Path=/api/v1, vida = JWT_ACCESS_EXPIRES_IN, 15 min por defecto) y `refresh_token` (Path=/api/v1/auth, vida = JWT_REFRESH_EXPIRES_IN, 7 días por defecto). En producción llevan Secure y SameSite=None; fuera de producción, SameSite=Lax sin Secure.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AuthUserData"
+                    },
+                    "message": {
+                      "type": "string",
+                      "examples": [
+                        "Token renovado"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
           },
           "401": {
-            "description": "Refresh token inválido, expirado o revocado"
+            "description": "`TOKEN_INVALID`: token desconocido, con firma, tipo o expiración inválidos, ya rotado o revocado (revoca toda la familia), expirado, o de una cuenta no `ACTIVO`.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Correo sin verificar (EMAIL_NOT_VERIFIED)"
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`); (2) `EMAIL_NOT_VERIFIED`: la cuenta del token no tiene el correo verificado.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
-            "description": "Demasiadas solicitudes: límite de tasa aplicado"
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -153,19 +454,94 @@
         "tags": [
           "Auth"
         ],
+        "operationId": "authLogout",
         "summary": "Revoca la sesión y limpia las cookies",
+        "description": "Revoca el refresh token recibido (campo `refreshToken` del cuerpo o cookie `refresh_token`) y expira ambas cookies. Es idempotente: con un token presente responde 204 aunque el token sea inválido, esté expirado o ya revocado. Sin token por ninguna vía responde 422.\n\n- **Acceso:** no requiere sesión de acceso; exige un refresh token (cookie `refresh_token` o campo `refreshToken` del cuerpo).\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Opcional: el refresh token también puede viajar en la cookie `refresh_token`.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutRequestBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "refreshCookie": []
+          },
+          {}
+        ],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "204": {
-            "description": "Sesión revocada"
+            "description": "Sesión revocada; cookies expiradas.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Set-Cookie": {
+                "description": "Expira `access_token` (Path=/api/v1) y `refresh_token` (Path=/api/v1/auth) con los mismos atributos con que se emitieron.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
+          },
+          "403": {
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`).",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -175,7 +551,14 @@
         "tags": [
           "Auth"
         ],
+        "operationId": "authForgotPassword",
         "summary": "Envía un correo con el enlace de recuperación",
+        "description": "Responde siempre 202 con un mensaje neutro, exista o no el correo. Solo las cuentas `ACTIVO` reciben el correo, con un enfriamiento de 5 minutos por cuenta (una solicitud dentro de ese plazo responde 202 sin enviar otro correo). El enlace es `<APP_BASE_URL>/?resetToken=<token>`, de un solo uso y válido 30 minutos. El correo sale por SMTP o, sin `SMTP_HOST`, se escribe como archivo en `MAIL_DIR`.\n\n- **Acceso:** pública, no requiere sesión.\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -186,21 +569,91 @@
             }
           }
         },
+        "security": [],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "202": {
-            "description": "Respuesta neutra; no revela si el correo existe"
+            "description": "Respuesta neutra; no revela si el correo existe.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "null"
+                    },
+                    "message": {
+                      "type": "string",
+                      "examples": [
+                        "Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
+          },
+          "403": {
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`).",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
-            "description": "Demasiadas solicitudes: límite de tasa aplicado"
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -210,7 +663,14 @@
         "tags": [
           "Auth"
         ],
+        "operationId": "authResetPassword",
         "summary": "Restablece la contraseña con un token de recuperación",
+        "description": "Cambia la contraseña con el `token` del enlace de recuperación. El token es de un solo uso; inválido, expirado, usado o de una cuenta no `ACTIVO` responde 401 `TOKEN_INVALID`. La nueva contraseña debe cumplir la política (ver el campo `password`); si no la cumple responde 422 sin consumir el token. Al terminar revoca todos los refresh tokens del usuario.\n\n- **Acceso:** pública, no requiere sesión.\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -221,24 +681,106 @@
             }
           }
         },
+        "security": [],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "200": {
-            "description": "Contraseña actualizada correctamente"
+            "description": "Contraseña actualizada correctamente; las sesiones previas quedan revocadas.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "null"
+                    },
+                    "message": {
+                      "type": "string",
+                      "examples": [
+                        "Contraseña actualizada correctamente"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
           },
           "401": {
-            "description": "Token de recuperación inválido o expirado"
+            "description": "`TOKEN_INVALID`: token de recuperación inválido, expirado, ya usado o de una cuenta no `ACTIVO`.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`).",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
-            "description": "Demasiadas solicitudes: límite de tasa aplicado"
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -248,7 +790,14 @@
         "tags": [
           "Auth"
         ],
+        "operationId": "authVerifyEmail",
         "summary": "Verifica el correo con el token del enlace",
+        "description": "Verifica el correo con el `token` del enlace `<APP_BASE_URL>/?verifyToken=<token>`. El token es de un solo uso y vale 24 horas; inválido, expirado, usado o de una cuenta no `ACTIVO` responde 401 `TOKEN_INVALID`. Tras verificar, la cuenta ya puede iniciar sesión.\n\n- **Acceso:** pública, no requiere sesión.\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -259,24 +808,106 @@
             }
           }
         },
+        "security": [],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "200": {
-            "description": "Correo verificado correctamente"
+            "description": "Correo verificado correctamente.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "null"
+                    },
+                    "message": {
+                      "type": "string",
+                      "examples": [
+                        "Correo verificado correctamente"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
           },
           "401": {
-            "description": "Token de verificación inválido o expirado"
+            "description": "`TOKEN_INVALID`: token de verificación inválido, expirado, ya usado o de una cuenta no `ACTIVO`.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`).",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
-            "description": "Demasiadas solicitudes: límite de tasa aplicado"
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -286,7 +917,14 @@
         "tags": [
           "Auth"
         ],
+        "operationId": "authResendVerification",
         "summary": "Reenvía el correo de verificación",
+        "description": "Responde siempre 202 con un mensaje neutro. Solo envía si la cuenta existe, está `ACTIVO` y sin verificar. Hay un enfriamiento de 60 segundos por cuenta (el registro cuenta como primer envío) y cada envío invalida los enlaces anteriores.\n\n- **Acceso:** pública, no requiere sesión.\n- **CSRF:** método mutante: exige `X-Requested-With: XMLHttpRequest` y, si la petición trae `Origin` (o `Referer`), que ese origen esté en `CORS_ORIGIN`; si no, 403 `FORBIDDEN` (regla completa en el parámetro `X-Requested-With`).\n- **Límite de tasa:** `RATE_LIMIT_MAX_ATTEMPTS` solicitudes por IP en cada ventana de `RATE_LIMIT_WINDOW_MS` (por defecto 5 cada 15 minutos); al superarlo, 429 con `Retry-After`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestedWith"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -297,21 +935,91 @@
             }
           }
         },
+        "security": [],
+        "x-roles": [
+          "productor",
+          "comprador_b2c",
+          "comprador_b2b",
+          "transportista",
+          "administrador"
+        ],
         "responses": {
           "202": {
-            "description": "Respuesta neutra; no revela si el correo existe"
+            "description": "Respuesta neutra; no revela si el correo existe.",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "null"
+                    },
+                    "message": {
+                      "type": "string",
+                      "examples": [
+                        "Si el correo está registrado y sin verificar, recibirás un nuevo enlace de verificación"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Solicitud malformada o cuerpo inválido"
+            "$ref": "#/components/responses/BadRequestBody"
+          },
+          "403": {
+            "description": "Acceso denegado. Causas posibles: (1) `FORBIDDEN`: protección CSRF (falta `X-Requested-With: XMLHttpRequest` o el `Origin`/`Referer` no está en `CORS_ORIGIN`).",
+            "headers": {
+              "x-correlation-id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "422": {
-            "description": "Reglas de negocio incumplidas (detalles por campo)"
+            "$ref": "#/components/responses/ValidationFailed"
           },
           "429": {
-            "description": "Demasiadas solicitudes: límite de tasa aplicado"
+            "$ref": "#/components/responses/RateLimited"
           },
           "500": {
-            "description": "Error interno del servidor"
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
