@@ -21,9 +21,11 @@
     "generate:openapi": "npm run generate:openapi --workspace @agroconnect/contracts",
     "check:drift": "npm run check:drift --workspace @agroconnect/contracts",
     "diagnose:prod": "node scripts/diagnose-production.mjs",
-    "smoke:cloudinary": "node scripts/smoke-cloudinary.mjs"
+    "smoke:cloudinary": "node scripts/smoke-cloudinary.mjs",
+    "prepare": "husky frontend/.husky"
   },
   "devDependencies": {
+    "husky": "^9.1.7",
     "turbo": "^2.11.13",
     "typescript": "^5.7.3"
   },
