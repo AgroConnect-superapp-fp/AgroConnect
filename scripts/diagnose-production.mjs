@@ -8,7 +8,7 @@
  *  3. API readiness (/health/ready → 200 si la DB responde; 503 si no).
  *  4. Preflight CORS desde el origen real.
  *  5. CSRF: POST sin cabecera → 403.
- *  6. Login con un correo inexistente → 401 si la DB responde; 500 si está caída.
+ *  6. Login con un correo inexistente → 401 si la DB responde; 503 si está caída.
  *  7. DNS del proyecto Supabase usado por el marketplace.
  *
  * No crea usuarios ni modifica datos. Uso:
@@ -119,13 +119,14 @@ async function checkLogin() {
       }),
     });
     // 401 = la DB respondió y el usuario no existe (correcto).
-    // 500 = la DB/schema no responde.
+    // 503 = la DB/schema no responde (SERVICE_UNAVAILABLE); un 500 sería un
+    // error no controlado distinto de la base caída.
     record(
       'Login con correo inexistente',
       response.status === 401,
       response.status === 401
         ? 'HTTP 401 · DB operativa'
-        : `HTTP ${response.status} · revisar DB (esperado 401)`
+        : `HTTP ${response.status} · revisar DB (esperado 401; con la DB caída responde 503)`
     );
   } catch (error) {
     record('Login con correo inexistente', false, String(error));
