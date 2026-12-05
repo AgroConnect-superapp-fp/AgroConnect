@@ -5,7 +5,9 @@ import { useAuth } from '../auth/context/useAuth';
 import { useImageUpload } from '../hooks/useImageUpload';
 import { resolveImageUrl } from '../services/cloudinary';
 import { publishProduct } from '../services/productsApi';
-import { ApiError } from '../services/apiClient';
+import type { MyProfile } from '../services/profileApi';
+import { useProfile } from '../shared/api/hooks/useProfile';
+import { Field } from '../shared/ui/Field';
 import {
   CERTIFICATION_CATALOG,
   CROP_CATALOG,
@@ -13,6 +15,22 @@ import {
   type CropType,
   type Property,
 } from '../types/property';
+import {
+  GeolocationError,
+  describeGeolocationFailure,
+  getCurrentLocation,
+} from '../utils/geolocation';
+import {
+  LATITUDE_HELP,
+  LONGITUDE_HELP,
+  describePublishFailure,
+  firstInvalidField,
+  isWithinColombia,
+  publishFieldId,
+  validatePublishForm,
+  type PublishFieldErrors,
+  type PublishFieldKey,
+} from './publishProductForm';
 
 interface PublishProductScreenProps {
   onBack: () => void;
@@ -29,11 +47,57 @@ const CERTIFICATION_OPTIONS = Object.entries(CERTIFICATION_CATALOG) as [
   (typeof CERTIFICATION_CATALOG)[CertificationType],
 ][];
 
+/** Coordenadas guardadas en el perfil del productor, si existen las dos. */
+function profileCoordinates(
+  profile: MyProfile | undefined
+): { lat: string; lng: string } | null {
+  const farm = profile?.productor;
+
+  if (farm?.latitud === undefined || farm.longitud === undefined) {
+    return null;
+  }
+
+  return { lat: String(farm.latitud), lng: String(farm.longitud) };
+}
+
+/** Atributos de accesibilidad de un control con mensaje de error propio. */
+function errorAria(
+  id: string,
+  error: string | undefined
+): { 'aria-invalid'?: true; 'aria-describedby'?: string } {
+  return error ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } : {};
+}
+
+function controlClassName(error: string | undefined): string {
+  return `w-full rounded-lg border px-3.5 py-2.5 text-base text-gray-900 outline-none transition focus:ring-2 ${
+    error
+      ? 'border-red-500 focus:border-red-500 focus:ring-red-200'
+      : 'border-gray-300 focus:border-agro-green focus:ring-agro-green/25'
+  }`;
+}
+
+interface LocationNotice {
+  tone: 'success' | 'error';
+  text: string;
+}
+
+/** Las coordenadas se escriben con punto y sin ceros sobrantes: "4.5339". */
+function formatCoordinate(value: number): string {
+  return String(Number(value.toFixed(6)));
+}
+
+function focusField(key: PublishFieldKey | null): void {
+  if (key) {
+    document.getElementById(publishFieldId(key))?.focus();
+  }
+}
+
 export function PublishProductScreen({
   onBack,
   onPublished,
 }: PublishProductScreenProps): React.ReactElement {
   const { usuario } = useAuth();
+  const { data: profile } = useProfile();
   const [name, setName] = useState('');
   const [department, setDepartment] = useState('');
   const [municipality, setMunicipality] = useState('');
@@ -41,16 +105,25 @@ export function PublishProductScreen({
   const [area, setArea] = useState('');
   const [productivity, setProductivity] = useState('80');
   const [certification, setCertification] = useState<CertificationType | ''>('');
-  const [lat, setLat] = useState('4.5339');
-  const [lng, setLng] = useState('-75.6811');
+  // `null` = el productor aún no escribió nada: se muestran las coordenadas de
+  // su perfil si existen. Nunca hay una ubicación por defecto.
+  const [latInput, setLatInput] = useState<string | null>(null);
+  const [lngInput, setLngInput] = useState<string | null>(null);
   const [contact, setContact] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<PublishFieldErrors>({});
+  const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<LocationNotice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [publishedProduct, setPublishedProduct] = useState<Property | null>(null);
   const { uploadState, handleUpload, reset } = useImageUpload('agroconnect/products', [
     'marketplace',
   ]);
+
+  const savedCoordinates = profileCoordinates(profile);
+  const lat = latInput ?? savedCoordinates?.lat ?? '';
+  const lng = lngInput ?? savedCoordinates?.lng ?? '';
 
   if (!usuario) {
     return <div className="p-8 text-center text-gray-600">Cargando tu sesión…</div>;
@@ -73,30 +146,89 @@ export function PublishProductScreen({
     );
   }
 
+  /** Al editar un campo se retira su error: el siguiente envío lo vuelve a evaluar. */
+  function clearFieldError(...keys: PublishFieldKey[]): void {
+    setFieldErrors((current) => {
+      if (keys.every((key) => current[key] === undefined)) {
+        return current;
+      }
+
+      const next = { ...current };
+      for (const key of keys) {
+        delete next[key];
+      }
+      return next;
+    });
+  }
+
+  function editing(
+    key: PublishFieldKey,
+    setValue: (value: string) => void
+  ): (value: string) => void {
+    return (value) => {
+      setValue(value);
+      clearFieldError(key);
+    };
+  }
+
+  async function handleUseLocation(): Promise<void> {
+    setLocating(true);
+    setLocationNotice(null);
+
+    try {
+      const position = await getCurrentLocation();
+
+      if (!isWithinColombia(position.lat, position.lng)) {
+        setLocationNotice({
+          tone: 'error',
+          text: 'Tu ubicación actual está fuera de Colombia, así que no la usamos. Escribe las coordenadas de tu finca.',
+        });
+        return;
+      }
+
+      setLatInput(formatCoordinate(position.lat));
+      setLngInput(formatCoordinate(position.lng));
+      clearFieldError('lat', 'lng');
+      setLocationNotice({
+        tone: 'success',
+        text: `Ubicación aplicada, con una precisión de unos ${Math.round(position.accuracyMeters)} m. Revisa que corresponda a tu finca.`,
+      });
+    } catch (caught) {
+      setLocationNotice({
+        tone: 'error',
+        text: describeGeolocationFailure(
+          caught instanceof GeolocationError ? caught.reason : 'unavailable'
+        ),
+      });
+    } finally {
+      setLocating(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
 
-    const areaNumber = Number(area);
-    const productivityNumber = Number(productivity);
-    const latNumber = Number(lat);
-    const lngNumber = Number(lng);
+    const validation = validatePublishForm({
+      name,
+      department,
+      municipality,
+      crop,
+      certification,
+      area,
+      productivity,
+      lat,
+      lng,
+      contact,
+      description,
+      images: uploadState.uploadedImages,
+    });
 
-    if (
-      name.trim().length < 3 ||
-      department.trim().length < 2 ||
-      municipality.trim().length < 2 ||
-      !Number.isFinite(areaNumber) ||
-      areaNumber <= 0 ||
-      !Number.isFinite(productivityNumber) ||
-      productivityNumber < 0 ||
-      productivityNumber > 100 ||
-      !Number.isFinite(latNumber) ||
-      !Number.isFinite(lngNumber)
-    ) {
-      setError(
-        'Revisa los campos obligatorios y los rangos de área, productividad y coordenadas.'
-      );
+    if (!validation.ok) {
+      setFieldErrors(validation.errors);
+      setError(validation.errors.form ?? 'Revisa los campos marcados en rojo.');
+      focusField(firstInvalidField(validation.errors));
       return;
     }
 
@@ -107,28 +239,13 @@ export function PublishProductScreen({
 
     setSubmitting(true);
     try {
-      const product = await publishProduct({
-        name: name.trim(),
-        department: department.trim(),
-        municipality: municipality.trim(),
-        crop,
-        area: areaNumber,
-        productivity: productivityNumber,
-        certification: certification || undefined,
-        lat: latNumber,
-        lng: lngNumber,
-        contact: contact.trim() || undefined,
-        description: description.trim() || undefined,
-        images: uploadState.uploadedImages,
-        coordinates: [],
-      });
+      const product = await publishProduct(validation.data);
       setPublishedProduct(product);
     } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : 'No fue posible publicar el producto. Intenta de nuevo.'
-      );
+      const failure = describePublishFailure(caught);
+      setFieldErrors(failure.fieldErrors);
+      setError(failure.message);
+      focusField(firstInvalidField(failure.fieldErrors));
     } finally {
       setSubmitting(false);
     }
@@ -190,13 +307,15 @@ export function PublishProductScreen({
           <form
             className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2"
             onSubmit={handleSubmit}
+            noValidate
           >
             <div className="sm:col-span-2">
               <FormField
                 id="publish-name"
                 label="Nombre del producto o finca"
                 value={name}
-                onChange={setName}
+                onChange={editing('name', setName)}
+                error={fieldErrors.name}
                 placeholder="Ej. Café de especialidad La Esperanza"
                 maxLength={160}
               />
@@ -206,7 +325,8 @@ export function PublishProductScreen({
               id="publish-department"
               label="Departamento"
               value={department}
-              onChange={setDepartment}
+              onChange={editing('department', setDepartment)}
+              error={fieldErrors.department}
               placeholder="Quindío"
               maxLength={120}
             />
@@ -214,19 +334,23 @@ export function PublishProductScreen({
               id="publish-municipality"
               label="Municipio"
               value={municipality}
-              onChange={setMunicipality}
+              onChange={editing('municipality', setMunicipality)}
+              error={fieldErrors.municipality}
               placeholder="Salento"
               maxLength={120}
             />
 
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-gray-800">
-              Cultivo
+            <Field id="publish-crop" label="Cultivo" error={fieldErrors.crop}>
               <select
                 id="publish-crop"
                 data-testid="publish-crop"
                 value={crop}
-                onChange={(event) => setCrop(event.target.value as CropType)}
-                className="min-h-12 rounded-lg border border-gray-300 px-3.5 py-2.5 text-base font-normal text-gray-900"
+                onChange={(event) => {
+                  setCrop(event.target.value as CropType);
+                  clearFieldError('crop');
+                }}
+                {...errorAria('publish-crop', fieldErrors.crop)}
+                className={`min-h-12 ${controlClassName(fieldErrors.crop)}`}
               >
                 {CROP_OPTIONS.map(([value, info]) => (
                   <option key={value} value={value}>
@@ -234,18 +358,23 @@ export function PublishProductScreen({
                   </option>
                 ))}
               </select>
-            </label>
+            </Field>
 
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-gray-800">
-              Certificación
+            <Field
+              id="publish-certification"
+              label="Certificación"
+              error={fieldErrors.certification}
+            >
               <select
                 id="publish-certification"
                 data-testid="publish-certification"
                 value={certification}
-                onChange={(event) =>
-                  setCertification(event.target.value as CertificationType | '')
-                }
-                className="min-h-12 rounded-lg border border-gray-300 px-3.5 py-2.5 text-base font-normal text-gray-900"
+                onChange={(event) => {
+                  setCertification(event.target.value as CertificationType | '');
+                  clearFieldError('certification');
+                }}
+                {...errorAria('publish-certification', fieldErrors.certification)}
+                className={`min-h-12 ${controlClassName(fieldErrors.certification)}`}
               >
                 <option value="">Sin certificación</option>
                 {CERTIFICATION_OPTIONS.map(([value, info]) => (
@@ -254,21 +383,23 @@ export function PublishProductScreen({
                   </option>
                 ))}
               </select>
-            </label>
+            </Field>
 
             <FormField
               id="publish-area"
               label="Área (hectáreas)"
               value={area}
-              onChange={setArea}
+              onChange={editing('area', setArea)}
+              error={fieldErrors.area}
               inputMode="decimal"
-              placeholder="12.5"
+              placeholder="12,5"
             />
             <FormField
               id="publish-productivity"
               label="Productividad (%)"
               value={productivity}
-              onChange={setProductivity}
+              onChange={editing('productivity', setProductivity)}
+              error={fieldErrors.productivity}
               inputMode="decimal"
               placeholder="80"
             />
@@ -276,41 +407,75 @@ export function PublishProductScreen({
               id="publish-lat"
               label="Latitud"
               value={lat}
-              onChange={setLat}
+              onChange={editing('lat', setLatInput)}
+              error={fieldErrors.lat}
+              help={LATITUDE_HELP}
               inputMode="decimal"
             />
             <FormField
               id="publish-lng"
               label="Longitud"
               value={lng}
-              onChange={setLng}
+              onChange={editing('lng', setLngInput)}
+              error={fieldErrors.lng}
+              help={LONGITUDE_HELP}
               inputMode="decimal"
             />
+
+            <div className="sm:col-span-2 flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="self-start"
+                data-testid="publish-use-location"
+                loading={locating}
+                onClick={() => void handleUseLocation()}
+              >
+                {locating ? 'Obteniendo ubicación…' : '📍 Usar mi ubicación'}
+              </Button>
+              {locationNotice && (
+                <p
+                  role={locationNotice.tone === 'error' ? 'alert' : 'status'}
+                  data-testid="publish-location-notice"
+                  className={`text-sm font-medium ${
+                    locationNotice.tone === 'error' ? 'text-red-600' : 'text-emerald-800'
+                  }`}
+                >
+                  {locationNotice.text}
+                </p>
+              )}
+            </div>
+
             <FormField
               id="publish-contact"
               label="Contacto"
               value={contact}
-              onChange={setContact}
+              onChange={editing('contact', setContact)}
+              error={fieldErrors.contact}
               placeholder="+57 300 000 00 00"
               maxLength={60}
             />
 
             <div className="sm:col-span-2">
-              <label
-                htmlFor="publish-description"
-                className="text-sm font-semibold text-gray-800"
-              >
-                Descripción
-              </label>
-              <textarea
+              <Field
                 id="publish-description"
-                data-testid="publish-description"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                maxLength={2000}
-                rows={4}
-                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-base text-gray-900 outline-none focus:border-agro-green focus:ring-2 focus:ring-agro-green/25"
-              />
+                label="Descripción"
+                error={fieldErrors.description}
+              >
+                <textarea
+                  id="publish-description"
+                  data-testid="publish-description"
+                  value={description}
+                  onChange={(event) => {
+                    setDescription(event.target.value);
+                    clearFieldError('description');
+                  }}
+                  maxLength={2000}
+                  rows={4}
+                  {...errorAria('publish-description', fieldErrors.description)}
+                  className={controlClassName(fieldErrors.description)}
+                />
+              </Field>
             </div>
 
             <div className="sm:col-span-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/60 p-4">
@@ -327,12 +492,22 @@ export function PublishProductScreen({
                 accept="image/jpeg,image/png,image/webp,image/avif"
                 multiple
                 className="mt-2 block w-full text-sm text-gray-700"
+                {...errorAria('publish-images', fieldErrors.images)}
                 onChange={(event) => {
                   if (event.target.files && event.target.files.length > 0) {
                     void handleUpload(event.target.files);
                   }
                 }}
               />
+              {fieldErrors.images && (
+                <p
+                  id="publish-images-error"
+                  role="alert"
+                  className="mt-2 text-sm font-medium text-red-600"
+                >
+                  {fieldErrors.images}
+                </p>
+              )}
               {uploadState.isUploading && (
                 <p className="mt-2 text-sm text-emerald-800">
                   Subiendo imágenes… {uploadState.progress}%
