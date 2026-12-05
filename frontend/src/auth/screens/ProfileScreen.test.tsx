@@ -40,9 +40,10 @@ describe('ProfileScreen: coordenadas del productor', () => {
   });
 
   // jsdom no implementa `validity.stepMismatch` (siempre es `false`), así que
-  // el rechazo nativo de decimales solo se reproduce en un navegador real
-  // (cubierto por el E2E del perfil). Aquí se fija el contrato que lo evita:
-  // sin `step="any"` el paso por defecto es 1 y "4.6371" se considera inválido.
+  // el rechazo nativo de decimales solo se reproduce en un navegador real (lo
+  // cubre el paso de coordenadas del perfil en e2e/auth.spec.ts). Aquí se fija
+  // el contrato que lo evita: sin `step="any"` el paso por defecto es 1 y
+  // "4.6371" se considera inválido.
   it.each(['profile-productor-latitud', 'profile-productor-longitud'])(
     '%s admite decimales: step="any" e inputMode="decimal"',
     async (testId) => {
