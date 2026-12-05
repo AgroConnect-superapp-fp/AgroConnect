@@ -23,6 +23,7 @@ export default defineConfig({
         'src/auth/context/AuthProvider.tsx',
         'src/auth/context/authReducer.ts',
         'src/auth/hooks/*.ts',
+        'src/auth/schemas/registerErrors.ts',
         'src/auth/components/SessionNotice.tsx',
         'src/auth/components/SessionPendingScreen.tsx',
         'src/auth/screens/LoginScreen.tsx',
