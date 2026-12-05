@@ -31,6 +31,9 @@ permissions:
 env:
   NODE_VERSION: "24"
   DATABASE_URL_TEST: postgresql://agroconnect:agroconnect_dev@localhost:5432/agroconnect_test?schema=public
+  # El `prepare` de la raíz instala los hooks de Git con Husky. En CI no se hacen
+  # commits: HUSKY=0 evita crear frontend/.husky/_ y tocar core.hooksPath.
+  HUSKY: "0"
 
 jobs:
   api:
