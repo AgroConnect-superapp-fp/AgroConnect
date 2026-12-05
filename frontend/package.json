@@ -22,6 +22,7 @@
     "test:preview": "node scripts/smoke-preview.mjs",
     "generate:api-types": "openapi-typescript ../packages/contracts/openapi.json -o src/shared/api/openapi.d.ts",
     "check:api-types": "npm run generate:api-types && git diff --exit-code -- src/shared/api/openapi.d.ts",
+    "check:bundle": "node scripts/check-bundle-size.mjs",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
