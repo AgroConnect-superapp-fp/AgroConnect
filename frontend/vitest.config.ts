@@ -17,6 +17,7 @@ export default defineConfig({
         'src/hooks/**/*.ts',
         'src/app/routing.ts',
         'src/app/guards.tsx',
+        'src/auth/session/*.ts',
         'src/marketplace/publishProductForm.ts',
         'src/marketplace/PublishProductScreen.tsx',
         'src/types/**/*.ts',
