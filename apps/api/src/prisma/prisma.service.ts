@@ -3,7 +3,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../generated/prisma/client';
 import { env } from '../shared/config/env';
+import { summarizeError } from '../shared/errors/errorSummary';
 import { logger } from '../shared/logger/logger';
+import { attachPoolHandlers, buildPoolConfig } from './poolConfig';
 
 /**
  * Cliente Prisma 7 con driver adapter `@prisma/adapter-pg`.
@@ -15,13 +17,19 @@ import { logger } from '../shared/logger/logger';
  * El esquema Prisma es ÚNICO en el monorepo: `apps/api/prisma/schema.prisma`
  * es `apps/api/prisma/schema.prisma`, y el cliente
  * generado para esta aplicación vive en `apps/api/src/generated/prisma`.
+ *
+ * El pool de `pg` va acotado (ver `poolConfig.ts`): espera máxima de conexión,
+ * tiempo máximo por sentencia y manejador de errores de las conexiones
+ * inactivas. El cierre ordenado (`onModuleDestroy`) se activa en `main.ts` con
+ * `app.enableShutdownHooks()`, que reacciona a SIGTERM.
  */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly pool: Pool;
 
   constructor() {
-    const pool = new Pool({ connectionString: env.DATABASE_URL });
+    const pool = new Pool(buildPoolConfig({ connectionString: env.DATABASE_URL }));
+    attachPoolHandlers(pool, logger);
 
     super({
       adapter: new PrismaPg(pool, {
@@ -44,7 +52,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     } finally {
       // El adapter puede haber cerrado ya el pool; `end()` debe ser idempotente
       // y no impedir el apagado ordenado si eso ocurre.
-      await this.pool.end().catch(() => undefined);
+      await this.pool.end().catch((error: unknown) => {
+        logger.debug({ error: summarizeError(error) }, 'El pool de PostgreSQL ya estaba cerrado');
+      });
     }
   }
 }
