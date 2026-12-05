@@ -431,19 +431,31 @@ export function PublishProductScreen({
                 loading={locating}
                 onClick={() => void handleUseLocation()}
               >
-                {locating ? 'Obteniendo ubicación…' : '📍 Usar mi ubicación'}
+                {locating ? (
+                  'Obteniendo ubicación…'
+                ) : (
+                  <>
+                    <span aria-hidden="true">📍</span> Usar mi ubicación
+                  </>
+                )}
               </Button>
-              {locationNotice && (
-                <p
-                  role={locationNotice.tone === 'error' ? 'alert' : 'status'}
-                  data-testid="publish-location-notice"
-                  className={`text-sm font-medium ${
-                    locationNotice.tone === 'error' ? 'text-red-600' : 'text-emerald-800'
-                  }`}
-                >
-                  {locationNotice.text}
-                </p>
-              )}
+              {/* La región existe siempre: los lectores de pantalla solo anuncian
+                  de forma fiable el texto que cambia dentro de una región ya presente. */}
+              <div aria-live="polite">
+                {locationNotice && (
+                  <p
+                    role={locationNotice.tone === 'error' ? 'alert' : 'status'}
+                    data-testid="publish-location-notice"
+                    className={`text-sm font-medium ${
+                      locationNotice.tone === 'error'
+                        ? 'text-red-600'
+                        : 'text-emerald-800'
+                    }`}
+                  >
+                    {locationNotice.text}
+                  </p>
+                )}
+              </div>
             </div>
 
             <FormField

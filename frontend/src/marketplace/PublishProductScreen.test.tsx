@@ -407,6 +407,12 @@ describe('PublishProductScreen', () => {
       await waitFor(() => expect(mockedGetMyProfile).toHaveBeenCalled());
     });
 
+    it('el nombre accesible del botón no incluye el emoji decorativo', () => {
+      expect(screen.getByRole('button', { name: 'Usar mi ubicación' })).toBe(
+        screen.getByTestId('publish-use-location')
+      );
+    });
+
     it('rellena latitud y longitud con la posición del dispositivo', async () => {
       mockedLocation.mockResolvedValue({
         lat: 4.533912345,
