@@ -2,7 +2,7 @@
 
 ¡Gracias por tu interés! Este es un **proyecto formativo (SENA ADSO — Ficha 2026)**
 y su desarrollo sigue las convenciones descritas aquí y en
-[`SPEC.md`](.opencode/SPEC.md).
+[`SPEC.md`](docs/SPEC.md).
 
 El repositorio oficial es
 [`AgroConnect-superapp-fp/AgroConnect`](https://github.com/AgroConnect-superapp-fp/AgroConnect)
@@ -14,7 +14,7 @@ Projects ya no es necesario como tablero temporal.
 
 | Herramienta | Versión | Nota |
 |---|---|---|
-| Node.js | **≥ 20 (recomendado 24 — ver `.nvmrc`)** | `nvm use` |
+| Node.js | **≥ 24** (ver `.nvmrc`; lo exige `engines`) | `nvm use` |
 | npm | ≥ 10 | Se usa el lockfile por proyecto |
 | Docker + Compose | reciente | `docker compose up -d` levanta PostgreSQL 16 + PostGIS 3.4 en `localhost:5434` |
 | Git | reciente | Flujo de ramas descrito abajo |
@@ -75,15 +75,16 @@ npm audit --audit-level=critical         # 0 vulnerabilidades críticas (igual q
 # Frontend
 npm run lint -w agroconnect-frontend
 npx tsc -b                               # dentro de frontend/
+npm run test:coverage -w agroconnect-frontend # cobertura ≥ 80% de la lógica crítica
 npm run build -w agroconnect-frontend    # verifica el bundle (presupuesto: < 200 KB gzip inicial)
 npm run check:api-types -w agroconnect-frontend
-npx playwright test                      # E2E (en CI o contra el entorno local)
+npm run test:e2e -w agroconnect-frontend # E2E con Playwright (levanta la API y el frontend)
 ```
 
 ## Convenciones de código
 
 - **TypeScript estricto**: prohibido `any` (usar `unknown` + type guards).
-- **Clean Architecture**: el dominio no conoce Prisma, Express ni HTTP.
+- **Clean Architecture**: el dominio no conoce Prisma, NestJS ni HTTP.
 - **Geoespacial**: los cálculos de distancia/área se hacen en PostGIS, nunca en JS.
 - **Mapas**: Leaflet + OpenStreetMap (Google Maps está prohibido en este proyecto).
 - **Logs**: Pino con Correlation ID; `console.log` no se acepta en producción.

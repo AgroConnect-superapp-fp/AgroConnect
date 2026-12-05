@@ -19,16 +19,16 @@
 
 ## Verificación ejecutada
 
-- [ ] `npm run lint` (0 errores)
-- [ ] `npx tsc --noEmit` (0 errores)
-- [ ] `npm test -- --coverage` (umbral ≥ 80 %)
-- [ ] E2E (si aplica al cambio)
-- [ ] `npm audit` sin vulnerabilidades críticas
+- [ ] Lint sin errores: `npm run lint -w @agroconnect/api` y `npm run lint -w agroconnect-frontend`
+- [ ] Tipos sin errores: `npm run typecheck -w @agroconnect/api` y `npx tsc -b` (dentro de `frontend/`)
+- [ ] Pruebas con cobertura (umbral ≥ 80 %): `npm run test:coverage -w @agroconnect/api` y `npm run test:coverage -w agroconnect-frontend`
+- [ ] E2E (si aplica al cambio): `npm run test:e2e -w agroconnect-frontend`
+- [ ] `npm audit --audit-level=critical` sin vulnerabilidades críticas
 
 ## Checklist
 
 - [ ] Sin secretos ni datos sensibles en el diff (`.env` fuera de git)
-- [ ] Cumple el `SPEC.md` (stack, prohibiciones y convenciones)
+- [ ] Cumple el `docs/SPEC.md` (stack, prohibiciones y convenciones)
 - [ ] Cambio pequeño y revisable (o se justifica su tamaño)
 - [ ] Documentación/README/CHANGELOG actualizados si aplica
 - [ ] Capturas de pantalla incluidas si hay cambios visuales
