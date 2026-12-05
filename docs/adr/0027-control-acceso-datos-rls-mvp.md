@@ -3,7 +3,7 @@
 - **Estado:** Aceptada; RLS obligatorio en la Ruta B (ADR-029)
 - **Fecha:** 2026-11-26
 - **Decisores:** Arquitectura, backend, seguridad
-- **Relacionado:** ADR-026, auditoría H05/H06, ADR-010 (sesión)
+- **Relacionado:** ADR-026 (sustituida por ADR-029), auditoría H05/H06, ADR-010 (sesión)
 
 ## Contexto
 

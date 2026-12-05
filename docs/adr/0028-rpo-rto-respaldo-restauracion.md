@@ -3,7 +3,7 @@
 - **Estado:** Aceptada; validada con el simulacro del 30/11/2026
 - **Fecha:** 2026-11-26
 - **Decisores:** DevOps, arquitectura, PO
-- **Relacionado:** auditoría H16, ADR-026, `docs/runbook-despliegue-postgres.md`
+- **Relacionado:** auditoría H16, ADR-026 (sustituida por ADR-029), `docs/runbook-despliegue-postgres.md`
 
 ## Contexto
 

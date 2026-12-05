@@ -4,6 +4,7 @@
 - **Fecha:** 2026-11-30
 - **Decisores:** Scrum Master / Arquitectura, Product Owner, Desarrollo
 - **Relacionado:** auditoría de datos H03, H05, H06, H08, H09, H11, H12, H15 y H16; ADR-027, ADR-028, ADR-029
+- **Modifica parcialmente:** ADR-006 (UUID local + Last-Write-Wins; vive en PT-AR-ARQ-01 §10, en Notion). El §4 reemplaza la resolución de conflictos *Last-Write-Wins* por la versión del servidor (`sync_version`) y por movimientos idempotentes de inventario; el UUID local por entidad sigue vigente.
 
 ## Contexto
 
