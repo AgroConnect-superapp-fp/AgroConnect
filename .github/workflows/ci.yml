@@ -195,6 +195,11 @@ jobs:
       - name: Build de producción
         run: npm run build
 
+      # SPEC §10: el arranque (index.html + los JS y CSS que carga de inmediato,
+      # sin los chunks lazy) no puede superar 200 kB gzip. Hoy ronda los 127 kB.
+      - name: Presupuesto de rendimiento (arranque ≤ 200 kB gzip)
+        run: npm run check:bundle
+
       - name: Verificar artefactos PWA
         run: |
           test -f dist/manifest.webmanifest
