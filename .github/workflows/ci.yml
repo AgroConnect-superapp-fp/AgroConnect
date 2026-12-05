@@ -1,5 +1,11 @@
 name: CI — AgroConnect
 
+# Política de acciones (D10): solo se usan acciones oficiales (`actions/*` y
+# `github/*`), fijadas por etiqueta mayor (`@v7`) y mantenidas por Dependabot
+# (`github-actions`, semanal). No se fijan por SHA: una etiqueta mayor recibe los
+# parches de seguridad del propio GitHub sin un PR por cada uno. Una acción de un
+# tercero sí debe fijarse por SHA completo antes de entrar a este archivo.
+
 on:
   push:
     branches: [main, develop, "feature/**", "hotfix/**"]
@@ -16,6 +22,11 @@ on:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+# Permisos mínimos del GITHUB_TOKEN para todos los jobs: ninguno escribe en el
+# repositorio ni en los PR. Un job que necesite más lo declara en su propio bloque.
+permissions:
+  contents: read
 
 env:
   NODE_VERSION: "24"
