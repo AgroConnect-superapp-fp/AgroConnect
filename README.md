@@ -263,7 +263,7 @@ npx vercel deploy --prod --yes --archive=tgz
 El backend NestJS (`apps/api`) + Prisma + PostgreSQL se despliega como **Web Service en Render** (plan free) con el Blueprint `render.yaml` de la raíz (Infraestructura como Código).
 
 - **URL del servicio (producción):** https://agroconnect-api-5t7n.onrender.com — `GET /health` → 200
-- **Base de datos:** PostgreSQL administrado por la API, esquema `agroconnect` (runtime con `DATABASE_SCHEMA=agroconnect`). La instancia histórica de Supabase está `ENOTFOUND`; `/health/ready` 503 y login 500 hasta desplegar la nueva base. El marketplace ya no depende de Supabase.
+- **Base de datos:** PostgreSQL administrado por la API, esquema `agroconnect` (runtime con `DATABASE_SCHEMA=agroconnect`). La instancia histórica de Supabase está `ENOTFOUND`; `/health/ready` y el login responden 503 hasta desplegar la nueva base. El marketplace ya no depende de Supabase.
 - **Registro e inicio de sesión reales:** bloqueados mientras la base de la API no esté disponible; el modo demo y el marketplace con API propia siguen operativos.
 - En Vercel: `VITE_API_URL=https://agroconnect-api-5t7n.onrender.com` (Production).
 
