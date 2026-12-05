@@ -207,13 +207,6 @@ jobs:
       - name: Smoke del build de producción
         run: npm run test:preview
 
-      # Bloquea critical. Las 3 HIGH actuales son una cadena dev/build de
-      # Prisma (`prisma → @prisma/config → effect`) sin parche compatible con
-      # Prisma 7; riesgo aceptado y documentado en el acta §5.8. Las HIGH se
-      # reportan, pero no bloquean el pipeline mientras siga vigente la excepción.
-      - name: Auditoría de dependencias (SAST)
-        run: npm audit --audit-level=critical
-
   e2e:
     name: E2E — registro y autenticación
     runs-on: ubuntu-latest
@@ -300,7 +293,7 @@ jobs:
     name: Deploy a producción (Vercel)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [api, frontend, e2e, contracts, alignment]
+    needs: [api, frontend, e2e, contracts, alignment, audit]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     env:
       VERCEL_ORG_ID: team_IPTpVtm8CrxhxB4qo8AFvV4j
@@ -385,3 +378,30 @@ jobs:
 
       - name: Verificar tipos OpenAPI generados
         run: npm run check:api-types -w agroconnect-frontend
+
+  # Antes era el último paso del job frontend y auditaba también las
+  # dependencias de desarrollo: un aviso de una herramienta de build
+  # (cross-spawn, solo Windows) tumbó los PR #123 y #124 sin afectar producción.
+  #
+  # Bloquea critical en las dependencias de PRODUCCIÓN (`--omit=dev`). Las 3 HIGH
+  # actuales son una cadena dev/build de Prisma (`prisma → @prisma/config →
+  # effect`) sin parche compatible con Prisma 7; riesgo aceptado y documentado
+  # en el acta §5.8. Las HIGH se reportan, pero no bloquean el pipeline mientras
+  # siga vigente la excepción. El informe completo (con desarrollo) lo publica,
+  # sin bloquear, .github/workflows/auditoria-semanal.yml.
+  audit:
+    name: Auditoría de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # `npm audit` lee package-lock.json: no hace falta `npm ci` ni descargar
+      # los motores de Prisma, así que el job es rápido y estable.
+      - name: Auditoría de dependencias de producción (SAST)
+        run: npm audit --omit=dev --audit-level=critical
