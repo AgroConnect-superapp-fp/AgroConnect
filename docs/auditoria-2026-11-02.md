@@ -1,5 +1,7 @@
 # Auditoría integral — AgroConnect
 
+> **Documento histórico:** las rutas `backend/` citadas son las del 2 de noviembre de 2026, antes del retiro del backend legacy (PR #80); el backend vigente vive en `apps/api/`.
+
 **Fecha:** 2 de noviembre de 2026
 **Alcance:** directorio local, repositorio GitHub, despliegue Vercel, API Render, base de datos local, Notion, Obsidian y documentación del repo.
 **Método:** verificación ejecutable (gates reales) + inspección de código y configuración + contraste documental. Sin modificar código, datos ni entornos.

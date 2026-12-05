@@ -1,6 +1,6 @@
 # Resumen Completo del Proyecto AgroConnect
 
-> **Documento de fase (octubre 2026):** para el estado vigente consulta `README.md` y `docs/estado`/ADR-019.
+> **Documento de fase (octubre 2026):** para el estado vigente consulta `README.md`, `CHANGELOG.md` y los ADR de `docs/adr/`. Las rutas `backend/` que cita viven hoy en `apps/api/` (el backend legacy se retiró el 2026-11-02, PR #80).
 
 **Versión:** 1.0  
 **Fecha de corte:** 31 de julio de 2026  

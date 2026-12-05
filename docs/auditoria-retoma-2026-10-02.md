@@ -1,5 +1,7 @@
 # Auditoría de Retoma — AgroConnect
 
+> **Documento histórico:** las rutas `backend/` citadas son las del 2 de octubre de 2026; el backend legacy se retiró el 2 de noviembre (PR #80) y el vigente vive en `apps/api/`.
+
 **Fecha:** 2 de octubre de 2026
 **Proyecto:** AgroConnect — Plataforma B2B+B2C agropecuaria (SENA ADSO, Ficha 3292136)
 **Metodología:** RUP + Scrum
