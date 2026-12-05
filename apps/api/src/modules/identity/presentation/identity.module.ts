@@ -40,6 +40,7 @@ import { SessionCookieService } from './http/SessionCookieService';
 import { SessionTokenInterceptor } from './http/SessionTokenInterceptor';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { env } from '../../../shared/config/env';
+import { logger } from '../../../shared/logger/logger';
 import type { UserRepository } from '../domain/interfaces/UserRepository';
 import type { PasswordHasher } from '../domain/interfaces/PasswordHasher';
 import type { TokenService } from '../domain/interfaces/TokenService';
@@ -128,7 +129,7 @@ import type { PasswordResetTokenRepository } from '../domain/interfaces/Password
         userRepository: UserRepository,
         passwordHasher: PasswordHasher,
         tokenService: TokenService,
-      ) => new LoginUseCase(userRepository, passwordHasher, tokenService),
+      ) => new LoginUseCase(userRepository, passwordHasher, tokenService, logger),
       inject: [USER_REPOSITORY, PASSWORD_HASHER, TOKEN_SERVICE],
     },
     {
@@ -140,7 +141,7 @@ import type { PasswordResetTokenRepository } from '../domain/interfaces/Password
     {
       provide: LogoutUseCase,
       useFactory: (userRepository: UserRepository, tokenService: TokenService) =>
-        new LogoutUseCase(userRepository, tokenService),
+        new LogoutUseCase(userRepository, tokenService, logger),
       inject: [USER_REPOSITORY, TOKEN_SERVICE],
     },
     {
