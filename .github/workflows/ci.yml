@@ -256,6 +256,44 @@ jobs:
         if: env.VERCEL_TOKEN != ''
         run: npx --yes vercel@64.3.1 deploy --prod --yes --archive=tgz --token="$VERCEL_TOKEN"
 
+      # Humo del frontend recién desplegado. No se usa `npm run diagnose:prod`:
+      # revisa también la API y el DNS de Supabase, que hoy están caídos, y
+      # marcaría como fallido un despliegue sano del frontend. Espera hasta
+      # 2 minutos a que el alias de producción responda 200; luego exige un
+      # manifiesto JSON válido (si faltara, la regla SPA de Vercel devolvería
+      # index.html con 200) y la cabecera content-security-policy de vercel.json.
+      - name: Humo del frontend desplegado
+        env:
+          APP_URL: https://agroconnectpreview.vercel.app
+        run: |
+          limite=$((SECONDS + 120))
+          while true; do
+            if codigo=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$APP_URL/") && [ "$codigo" = "200" ]; then
+              break
+            fi
+            if [ "$SECONDS" -ge "$limite" ]; then
+              echo "::error::$APP_URL/ no respondió 200 en 2 minutos (último código: ${codigo:-ninguno})."
+              exit 1
+            fi
+            echo "Esperando 200 en $APP_URL/ (último código: ${codigo:-ninguno})"
+            sleep 5
+          done
+          echo "$APP_URL/ responde 200"
+
+          cabeceras=$(curl -sS -D - -o /dev/null --max-time 10 "$APP_URL/")
+          if ! printf '%s\n' "$cabeceras" | grep -qi '^content-security-policy: .*default-src'; then
+            echo "::error::$APP_URL/ no devuelve la cabecera content-security-policy (revisa vercel.json)."
+            exit 1
+          fi
+          echo "content-security-policy presente"
+
+          estado=$(curl -sS -o "$RUNNER_TEMP/manifest.json" -w '%{http_code}' --max-time 10 "$APP_URL/manifest.webmanifest")
+          if [ "$estado" != "200" ] || ! jq -e 'type == "object" and (.name | type == "string" and length > 0)' "$RUNNER_TEMP/manifest.json" > /dev/null; then
+            echo "::error::$APP_URL/manifest.webmanifest no responde 200 con un manifiesto JSON válido (código $estado)."
+            exit 1
+          fi
+          echo "manifest.webmanifest válido"
+
   alignment:
     name: Alineación de entornos (manifiesto)
     runs-on: ubuntu-latest
