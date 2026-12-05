@@ -443,3 +443,113 @@ jobs:
               exit 1
               ;;
           esac
+
+  # A6: con DATABASE_SCHEMA=agroconnect (producción) el SQL crudo de
+  # PrismaPlotRepository y PrismaUserRepository usa tablas sin calificar
+  # (`FROM plots`, `UPDATE producer_profiles`) y el adaptador de Prisma solo
+  # califica sus propias consultas: no fija `search_path`. Los demás jobs prueban
+  # únicamente el schema `public`, así que esa rotura no se vería hasta producción.
+  #
+  # Este job repite el job `api` con las tablas en el schema `agroconnect` y con
+  # `search_path = agroconnect, public` en la base (la corrección propuesta para
+  # producción), y ejecuta solo las suites que usan SQL crudo: identity y geography.
+  # `DATABASE_SCHEMA` es la variable que cuenta: el CLI de Prisma la usa en
+  # prisma.config.ts y la API en PrismaPg; el `?schema=` de la URL no basta.
+  #
+  # NO es un check requerido y puede fallar hoy: la corrección de A6 va en otro PR.
+  # Un fallo aquí es información. El log indica en qué paso cae: al aplicar
+  # migraciones (los tipos PostGIS viven en `public`) o en las consultas crudas.
+  api-esquema-agroconnect:
+    name: API — esquema agroconnect
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_SCHEMA: agroconnect
+      DATABASE_URL_ESQUEMA: postgresql://agroconnect:agroconnect_dev@localhost:5432/agroconnect_test?schema=agroconnect
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: agroconnect
+          POSTGRES_PASSWORD: agroconnect_dev
+          POSTGRES_DB: agroconnect_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agroconnect"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # Caché de motores de Prisma y reintentos de `npm ci`: ver el job `api`.
+      - name: Restaurar caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            prisma-engines-${{ runner.os }}-
+
+      - name: Instalar dependencias (monorepo)
+        run: |
+          for intento in 1 2 3; do
+            if npm ci; then
+              exit 0
+            fi
+            echo "::warning::npm ci falló (intento $intento de 3)"
+            if [ "$intento" -lt 3 ]; then
+              sleep $((intento * 20))
+            fi
+          done
+          echo "::error::npm ci falló en los 3 intentos"
+          exit 1
+        working-directory: .
+
+      - name: Build de contratos compartidos
+        run: npm run build -w @agroconnect/contracts
+        working-directory: .
+
+      - name: Generar cliente Prisma
+        run: npm run prisma:generate
+
+      # psql viene en la imagen ubuntu-latest (PostgreSQL 16). libpq no entiende
+      # `?schema=`, por eso se recorta la URL antes de la «?».
+      - name: Crear el schema agroconnect y fijar el search_path
+        run: |
+          psql "${DATABASE_URL_ESQUEMA%%\?*}" -v ON_ERROR_STOP=1 \
+            -c "CREATE SCHEMA IF NOT EXISTS agroconnect" \
+            -c "ALTER DATABASE agroconnect_test SET search_path = agroconnect, public"
+
+      - name: Aplicar migraciones en el schema agroconnect
+        run: npm run prisma:deploy
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL_ESQUEMA }}
+
+      # Sin --coverage: con un subconjunto de suites el umbral global no aplica.
+      - name: Pruebas de identity y geography con SQL crudo
+        run: >-
+          npm test --
+          tests/unit/identity
+          tests/unit/geography
+          tests/integration/identity
+          tests/integration/profile
+          tests/integration/adminUsers
+          tests/integration/plots
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL_ESQUEMA }}
+          TEST_DATABASE_URL: ${{ env.DATABASE_URL_ESQUEMA }}
+          JWT_ACCESS_SECRET: ci_access_secret_with_at_least_32_characters_ok
+          JWT_REFRESH_SECRET: ci_refresh_secret_with_at_least_32_characters_ok
+          LOG_LEVEL: fatal
