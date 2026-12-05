@@ -195,3 +195,24 @@ describe('expiración de los JWT (L9)', () => {
     }
   });
 });
+
+describe('DATABASE_SCHEMA (A6)', () => {
+  it.each(['public', 'agroconnect', '_privado', 'app_v2'])('acepta el schema %j', (schema) => {
+    expect(parseEnv({ ...MINIMO_VALIDO, DATABASE_SCHEMA: schema }).DATABASE_SCHEMA).toBe(schema);
+  });
+
+  it.each([
+    '',
+    'Agroconnect',
+    'agro-connect',
+    '1agro',
+    'agro connect',
+    'agro.connect',
+    'agro"; DROP SCHEMA public CASCADE; --',
+    'a'.repeat(64),
+  ])('rechaza el schema %j porque se interpola entre comillas en search_path', (schema) => {
+    expect(() => parseEnv({ ...MINIMO_VALIDO, DATABASE_SCHEMA: schema })).toThrow(
+      /DATABASE_SCHEMA/,
+    );
+  });
+});

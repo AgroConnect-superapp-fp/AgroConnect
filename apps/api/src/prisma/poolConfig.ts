@@ -1,4 +1,5 @@
-import type { Pool, PoolConfig } from 'pg';
+import type { ClientBase, Pool, PoolConfig } from 'pg';
+import { isValidDatabaseSchema } from '../shared/config/databaseSchema';
 import { summarizeError } from '../shared/errors/errorSummary';
 
 /**
@@ -20,22 +21,65 @@ export const POOL_STATEMENT_TIMEOUT_MS = 10_000;
 /** Una conexión inactiva se cierra pasado este tiempo (por defecto de `pg`: 10 s). */
 export const POOL_IDLE_TIMEOUT_MS = 30_000;
 
+/**
+ * Sentencia que fija el `search_path` de una conexión.
+ *
+ * Prisma califica con el schema las consultas que genera, pero el SQL crudo
+ * (`$queryRaw` con `FROM plots`, `ST_*`) no: el adapter solo informa el
+ * `schemaName` y no toca el `search_path`. Con `DATABASE_SCHEMA` distinto de
+ * `public` ese SQL no encuentra las tablas. `public` se deja como segundo
+ * elemento para que las funciones y tipos de PostGIS sigan resolviéndose.
+ *
+ * El identificador va entre comillas porque `SET` no admite parámetros; por
+ * eso se vuelve a validar aquí (defensa en profundidad: `env.ts` ya lo valida).
+ */
+export function searchPathStatement(schema: string): string {
+  if (!isValidDatabaseSchema(schema)) {
+    throw new Error('DATABASE_SCHEMA no es un identificador válido para search_path');
+  }
+  return `SET search_path TO "${schema}", public`;
+}
+
 export interface PoolSettings {
   readonly connectionString: string;
+  /** Schema de la aplicación (`DATABASE_SCHEMA`); ya validado por `env.ts`. */
+  readonly schema: string;
 }
+
+/**
+ * Opciones del `Pool`: `PoolConfig` con `onConnect` tipado como asíncrono.
+ * `@types/pg` lo declara `void`, pero `pg-pool` (3.14) espera la promesa que
+ * devuelve antes de entregar la conexión.
+ */
+export type PoolOptions = Omit<PoolConfig, 'onConnect'> & {
+  onConnect?: (client: ClientBase) => Promise<void>;
+};
 
 /**
  * Opciones del `Pool` de `pg` que usa Prisma (driver adapter).
  *
  * Es una función pura (sin conexión) para poder comprobar las opciones en
  * pruebas unitarias.
+ *
+ * `onConnect` fija el `search_path` de CADA conexión nueva ANTES de que el
+ * pool la entregue, así que ninguna consulta puede ejecutarse sin él. Se usa
+ * en lugar de `pool.on('connect', ...)`: ese evento no espera al `SET`, la
+ * primera consulta de la aplicación llega con el cliente ya ocupado (`pg` 8.23
+ * lo marca obsoleto y `pg@9` lo hará fallar) y un error del `SET` se perdería.
+ * Con `onConnect`, si la sentencia falla el pool descarta la conexión y le
+ * devuelve el error a quien la pidió.
  */
-export function buildPoolConfig(settings: PoolSettings): PoolConfig {
+export function buildPoolConfig(settings: PoolSettings): PoolOptions {
+  const searchPath = searchPathStatement(settings.schema);
+
   return {
     connectionString: settings.connectionString,
     connectionTimeoutMillis: POOL_CONNECTION_TIMEOUT_MS,
     idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
     statement_timeout: POOL_STATEMENT_TIMEOUT_MS,
+    onConnect: async (client) => {
+      await client.query(searchPath);
+    },
   };
 }
 
@@ -45,12 +89,12 @@ export interface PoolLogger {
 }
 
 /**
- * Registra los manejadores del pool.
+ * Registra el manejador de errores del pool.
  *
- * - `error`: una conexión inactiva puede fallar (reinicio o corte de red del
- *   servidor). El pool re-emite el error y, sin manejador, Node lo trata como
- *   excepción no capturada y termina el proceso. El pool retira la conexión
- *   por su cuenta; aquí solo se deja constancia.
+ * Una conexión inactiva puede fallar (reinicio o corte de red del servidor).
+ * El pool re-emite el error y, sin manejador, Node lo trata como excepción no
+ * capturada y termina el proceso. El pool retira la conexión por su cuenta;
+ * aquí solo se deja constancia.
  *
  * Nunca se registra el error completo: `pg` adjunta el cliente (`err.client`)
  * con los parámetros de conexión, así que se registra solo su resumen y el

@@ -19,16 +19,20 @@ import { attachPoolHandlers, buildPoolConfig } from './poolConfig';
  * generado para esta aplicación vive en `apps/api/src/generated/prisma`.
  *
  * El pool de `pg` va acotado (ver `poolConfig.ts`): espera máxima de conexión,
- * tiempo máximo por sentencia y manejador de errores de las conexiones
- * inactivas. El cierre ordenado (`onModuleDestroy`) se activa en `main.ts` con
- * `app.enableShutdownHooks()`, que reacciona a SIGTERM.
+ * tiempo máximo por sentencia, manejador de errores de las conexiones
+ * inactivas y `search_path` fijado en cada conexión nueva (el SQL crudo de los
+ * repositorios no califica las tablas con el schema). El cierre ordenado
+ * (`onModuleDestroy`) se activa en `main.ts` con `app.enableShutdownHooks()`,
+ * que reacciona a SIGTERM.
  */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly pool: Pool;
 
   constructor() {
-    const pool = new Pool(buildPoolConfig({ connectionString: env.DATABASE_URL }));
+    const pool = new Pool(
+      buildPoolConfig({ connectionString: env.DATABASE_URL, schema: env.DATABASE_SCHEMA }),
+    );
     attachPoolHandlers(pool, logger);
 
     super({

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DATABASE_SCHEMA_MAX_LENGTH, DATABASE_SCHEMA_PATTERN } from './databaseSchema';
 import { DURATION_PATTERN } from './duration';
 
 /**
@@ -37,7 +38,15 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL es obligatoria'),
-    DATABASE_SCHEMA: z.string().default('public'),
+    // Se interpola entre comillas en `SET search_path` (ver `prisma/poolConfig.ts`).
+    DATABASE_SCHEMA: z
+      .string()
+      .max(DATABASE_SCHEMA_MAX_LENGTH, 'DATABASE_SCHEMA admite como máximo 63 caracteres')
+      .regex(
+        DATABASE_SCHEMA_PATTERN,
+        'DATABASE_SCHEMA solo admite minúsculas, dígitos y guion bajo, y no puede empezar por un dígito',
+      )
+      .default('public'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET debe tener al menos 32 caracteres'),
     JWT_ACCESS_EXPIRES_IN: jwtDurationSchema.default('15m'),

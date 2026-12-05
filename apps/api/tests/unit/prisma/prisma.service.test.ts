@@ -32,6 +32,8 @@ describe('PrismaService', () => {
       statement_timeout: 10_000,
     });
     expect(pool.listenerCount('error')).toBe(1);
+    // A6: el search_path se fija en cada conexión nueva, antes de entregarla.
+    expect(pool.options).toHaveProperty('onConnect', expect.any(Function));
   });
 
   it('cierra el pool aunque $disconnect falle y tolera un pool ya cerrado', async () => {
