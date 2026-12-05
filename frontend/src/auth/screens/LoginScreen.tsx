@@ -3,7 +3,16 @@ import { AuthShell } from '../components/AuthShell';
 import { Button } from '../components/Button';
 import { FormField } from '../components/FormField';
 import { useAuth } from '../context/useAuth';
-import { loginSchema, zodErrorsToFields, type FieldErrors } from '../schemas/authSchemas';
+import {
+  RESEND_SENT_MESSAGE,
+  useResendVerification,
+} from '../hooks/useResendVerification';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  zodErrorsToFields,
+  type FieldErrors,
+} from '../schemas/authSchemas';
 import { ApiError } from '../api/authClient';
 
 interface LoginScreenProps {
@@ -25,6 +34,21 @@ export function LoginScreen({
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // El API responde EMAIL_NOT_VERIFIED solo con la contraseña correcta: se
+  // ofrece reenviar el enlace a quien perdió el correo de verificación (C2).
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const resend = useResendVerification();
+
+  async function handleResendVerification(): Promise<void> {
+    const parsed = forgotPasswordSchema.safeParse({ correo });
+    if (!parsed.success) {
+      setFieldErrors(zodErrorsToFields(parsed.error));
+      return;
+    }
+
+    setFieldErrors({});
+    await resend.resend(parsed.data.correo);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -34,6 +58,8 @@ export function LoginScreen({
     }
 
     setGeneralError(null);
+    setNeedsVerification(false);
+    resend.reset();
 
     const parsed = loginSchema.safeParse({ correo, password });
     if (!parsed.success) {
@@ -53,6 +79,11 @@ export function LoginScreen({
       if (error instanceof ApiError) {
         if (error.code === 'INVALID_CREDENTIALS') {
           setGeneralError('Correo o contraseña incorrectos');
+        } else if (error.code === 'EMAIL_NOT_VERIFIED') {
+          setGeneralError(
+            'Aún no has verificado tu correo. Abre el enlace que te enviamos o pide uno nuevo.'
+          );
+          setNeedsVerification(true);
         } else if (error.code === 'RATE_LIMITED') {
           setGeneralError('Demasiados intentos. Espera unos minutos e intenta de nuevo.');
         } else if (error.status === 422 && error.details) {
@@ -128,6 +159,41 @@ export function LoginScreen({
             {generalError}
           </div>
         )}
+
+        {needsVerification &&
+          (resend.status === 'sent' ? (
+            <div
+              role="status"
+              data-testid="login-resent"
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+            >
+              {RESEND_SENT_MESSAGE}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                fullWidth
+                loading={resend.status === 'sending'}
+                data-testid="login-resend"
+                onClick={() => void handleResendVerification()}
+              >
+                {resend.status === 'sending'
+                  ? 'Enviando…'
+                  : 'Reenviar enlace de verificación'}
+              </Button>
+              {resend.error && (
+                <p
+                  role="alert"
+                  data-testid="login-resend-error"
+                  className="text-sm font-medium text-red-600"
+                >
+                  {resend.error}
+                </p>
+              )}
+            </div>
+          ))}
 
         <FormField
           id="login-correo"

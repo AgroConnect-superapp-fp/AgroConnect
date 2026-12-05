@@ -9,8 +9,10 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'text-summary'],
       // El umbral mide lógica crítica: servicios, API, hooks, routing, guards,
-      // tipos y utilidades. Las pantallas y la composición de rutas se cubren
-      // con E2E; `screenRoutes` y los hooks de Leaflet/upload quedan fuera.
+      // sesión, validación de formularios, tipos y utilidades, más las pantallas
+      // que tienen pruebas de componente. El resto de pantallas y la composición
+      // de rutas se cubren con E2E; `screenRoutes` y los hooks de Leaflet/upload
+      // quedan fuera.
       include: [
         'src/services/**/*.ts',
         'src/shared/**/*.ts',
@@ -20,8 +22,11 @@ export default defineConfig({
         'src/auth/session/*.ts',
         'src/auth/context/AuthProvider.tsx',
         'src/auth/context/authReducer.ts',
+        'src/auth/hooks/*.ts',
         'src/auth/components/SessionNotice.tsx',
         'src/auth/components/SessionPendingScreen.tsx',
+        'src/auth/screens/LoginScreen.tsx',
+        'src/auth/screens/VerifyEmailScreen.tsx',
         'src/marketplace/publishProductForm.ts',
         'src/marketplace/PublishProductScreen.tsx',
         'src/types/**/*.ts',

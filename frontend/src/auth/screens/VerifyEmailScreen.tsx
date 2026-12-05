@@ -2,7 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { AuthShell } from '../components/AuthShell';
 import { Button } from '../components/Button';
 import { FormField } from '../components/FormField';
-import { ApiError, authApi } from '../api/authClient';
+import { authApi } from '../api/authClient';
+import {
+  RESEND_SENT_MESSAGE,
+  useResendVerification,
+} from '../hooks/useResendVerification';
 import {
   forgotPasswordSchema,
   zodErrorsToFields,
@@ -10,7 +14,12 @@ import {
 } from '../schemas/authSchemas';
 
 interface VerifyEmailScreenProps {
-  token: string;
+  /**
+   * Token del enlace del correo. `null` cuando se abre `/verificar` sin token
+   * (enlace recortado, página guardada): no hay nada que confirmar, así que se
+   * ofrece directamente pedir un enlace nuevo (hallazgo C2).
+   */
+  token: string | null;
   onSuccess: () => void;
   onRequestNewLink: () => void;
 }
@@ -25,11 +34,13 @@ export function VerifyEmailScreen({
   );
   const [correo, setCorreo] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [resent, setResent] = useState(false);
-  const [resending, setResending] = useState(false);
+  const resend = useResendVerification();
+
+  const hasToken = token !== null;
+  const showResend = !hasToken || status === 'error';
 
   async function handleVerify(): Promise<void> {
-    if (status === 'verifying') {
+    if (token === null || status === 'verifying') {
       return;
     }
 
@@ -46,7 +57,7 @@ export function VerifyEmailScreen({
   async function handleResend(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    if (resending) {
+    if (resend.status === 'sending') {
       return;
     }
 
@@ -57,28 +68,17 @@ export function VerifyEmailScreen({
     }
 
     setFieldErrors({});
-    setResending(true);
-
-    try {
-      await authApi.resendVerification(parsed.data.correo);
-      setResent(true);
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'RATE_LIMITED') {
-        setFieldErrors({
-          correo: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
-        });
-      } else {
-        setFieldErrors({ correo: 'Ocurrió un error inesperado. Intenta de nuevo.' });
-      }
-    } finally {
-      setResending(false);
-    }
+    await resend.resend(parsed.data.correo);
   }
 
   return (
     <AuthShell
       title="Verifica tu correo"
-      subtitle="Confirma tu cuenta para activar todas las funciones de AgroConnect."
+      subtitle={
+        hasToken
+          ? 'Confirma tu cuenta para activar todas las funciones de AgroConnect.'
+          : 'No encontramos un enlace de verificación en esta dirección. Escribe tu correo y te enviaremos uno nuevo.'
+      }
       footer={
         <button
           type="button"
@@ -115,7 +115,7 @@ export function VerifyEmailScreen({
             </div>
           )}
 
-          {status !== 'error' && (
+          {hasToken && status !== 'error' && (
             <Button
               type="button"
               loading={status === 'verifying'}
@@ -126,19 +126,19 @@ export function VerifyEmailScreen({
             </Button>
           )}
 
-          {status === 'error' && (
+          {showResend && (
             <form
               onSubmit={(event) => void handleResend(event)}
               noValidate
               className="flex flex-col gap-3"
             >
-              {resent ? (
+              {resend.status === 'sent' ? (
                 <div
                   role="status"
                   data-testid="verify-resent"
                   className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
                 >
-                  Si el correo está registrado y sin verificar, recibirás un nuevo enlace.
+                  {RESEND_SENT_MESSAGE}
                 </div>
               ) : (
                 <>
@@ -148,12 +148,19 @@ export function VerifyEmailScreen({
                     type="email"
                     value={correo}
                     onChange={setCorreo}
-                    error={fieldErrors.correo}
+                    error={fieldErrors.correo ?? resend.error ?? undefined}
                     placeholder="tucorreo@ejemplo.com"
                     autoComplete="email"
                   />
-                  <Button type="submit" variant="secondary" loading={resending} fullWidth>
-                    {resending ? 'Enviando…' : 'Reenviar enlace de verificación'}
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    loading={resend.status === 'sending'}
+                    fullWidth
+                  >
+                    {resend.status === 'sending'
+                      ? 'Enviando…'
+                      : 'Reenviar enlace de verificación'}
                   </Button>
                 </>
               )}
