@@ -1,4 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearSessionHint,
+  hasSessionHint,
+  markSessionHint,
+} from '../auth/session/sessionHint';
 import { apiRequest } from './apiClient';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -8,9 +13,25 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** `window` mínimo que registra el evento de sesión expirada. */
+function stubWindowWithExpiredListener(): ReturnType<typeof vi.fn> {
+  const fakeWindow = new EventTarget();
+  const onExpired = vi.fn();
+  fakeWindow.addEventListener('agroconnect:session-expired', onExpired);
+  vi.stubGlobal('window', fakeWindow);
+
+  return onExpired;
+}
+
 describe('apiRequest', () => {
+  // El cliente solo renueva la sesión si hay pista de que existe una (C3).
+  beforeEach(() => {
+    markSessionHint();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
+    clearSessionHint();
   });
 
   it('renueva la sesión una vez ante 401 y reintenta la petición original', async () => {
@@ -64,10 +85,7 @@ describe('apiRequest', () => {
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', fetchMock);
-    const fakeWindow = new EventTarget();
-    const onExpired = vi.fn();
-    fakeWindow.addEventListener('agroconnect:session-expired', onExpired);
-    vi.stubGlobal('window', fakeWindow);
+    const onExpired = stubWindowWithExpiredListener();
 
     await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({
       status: 401,
@@ -82,10 +100,7 @@ describe('apiRequest', () => {
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockResolvedValueOnce(new Response(null, { status: 503 }));
     vi.stubGlobal('fetch', fetchMock);
-    const fakeWindow = new EventTarget();
-    const onExpired = vi.fn();
-    fakeWindow.addEventListener('agroconnect:session-expired', onExpired);
-    vi.stubGlobal('window', fakeWindow);
+    const onExpired = stubWindowWithExpiredListener();
 
     await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({
       status: 401,
@@ -100,10 +115,7 @@ describe('apiRequest', () => {
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }));
     vi.stubGlobal('fetch', fetchMock);
-    const fakeWindow = new EventTarget();
-    const onExpired = vi.fn();
-    fakeWindow.addEventListener('agroconnect:session-expired', onExpired);
-    vi.stubGlobal('window', fakeWindow);
+    const onExpired = stubWindowWithExpiredListener();
 
     await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({
       status: 401,
@@ -189,5 +201,165 @@ describe('apiRequest', () => {
     await vi.advanceTimersByTimeAsync(10);
     await expectation;
     vi.useRealTimers();
+  });
+});
+
+describe('apiRequest: pista de sesión y renovación (C3 y C4)', () => {
+  const REFRESH_URL = 'http://localhost:4000/api/v1/auth/refresh';
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearSessionHint();
+  });
+
+  function refreshCalls(fetchMock: ReturnType<typeof vi.fn>): number {
+    return fetchMock.mock.calls.filter(([url]) => url === REFRESH_URL).length;
+  }
+
+  describe('sin pista de sesión', () => {
+    it('un 401 no dispara ninguna llamada a refresh y se propaga', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const onExpired = stubWindowWithExpiredListener();
+
+      await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({ status: 401 });
+
+      expect(refreshCalls(fetchMock)).toBe(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // No hubo renovación rechazada: una sesión demo no debe expulsarse.
+      expect(onExpired).not.toHaveBeenCalled();
+    });
+
+    it('el cierre de sesión tampoco intenta renovar', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(
+        apiRequest('/api/v1/auth/logout', { method: 'POST' })
+      ).rejects.toMatchObject({ status: 401 });
+
+      expect(refreshCalls(fetchMock)).toBe(0);
+    });
+  });
+
+  describe('con pista de sesión', () => {
+    beforeEach(() => {
+      markSessionHint();
+    });
+
+    it.each([400, 401, 403, 422])(
+      'si el servidor rechaza la renovación con %d borra la pista y anuncia la expiración',
+      async (status) => {
+        const fetchMock = vi
+          .fn()
+          .mockResolvedValueOnce(new Response(null, { status: 401 }))
+          .mockResolvedValueOnce(new Response(null, { status }));
+        vi.stubGlobal('fetch', fetchMock);
+        const onExpired = stubWindowWithExpiredListener();
+
+        await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({
+          status: 401,
+        });
+
+        expect(hasSessionHint()).toBe(false);
+        expect(onExpired).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it.each([
+      ['503', () => new Response(null, { status: 503 })],
+      ['500', () => new Response(null, { status: 500 })],
+      ['429', () => new Response(null, { status: 429 })],
+      ['404', () => new Response(null, { status: 404 })],
+    ])(
+      'si la renovación responde %s conserva la pista y no anuncia la expiración',
+      async (_status, makeResponse) => {
+        const fetchMock = vi
+          .fn()
+          .mockResolvedValueOnce(new Response(null, { status: 401 }))
+          .mockResolvedValueOnce(makeResponse());
+        vi.stubGlobal('fetch', fetchMock);
+        const onExpired = stubWindowWithExpiredListener();
+
+        await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({
+          status: 401,
+        });
+
+        expect(hasSessionHint()).toBe(true);
+        expect(onExpired).not.toHaveBeenCalled();
+      }
+    );
+
+    it('si la renovación falla por red conserva la pista', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      vi.stubGlobal('fetch', fetchMock);
+      const onExpired = stubWindowWithExpiredListener();
+
+      await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({ status: 401 });
+
+      expect(hasSessionHint()).toBe(true);
+      expect(onExpired).not.toHaveBeenCalled();
+    });
+
+    it('una renovación exitosa conserva la pista', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockResolvedValueOnce(jsonResponse({ success: true, data: {}, message: 'ok' }))
+        .mockResolvedValueOnce(
+          jsonResponse({ success: true, data: { ok: 1 }, message: 'ok' })
+        );
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(apiRequest('/api/v1/products')).resolves.toEqual({ ok: 1 });
+
+      expect(hasSessionHint()).toBe(true);
+      expect(refreshCalls(fetchMock)).toBe(1);
+    });
+
+    it('envía el refresh con credenciales y la cabecera CSRF', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockResolvedValueOnce(new Response(null, { status: 401 }));
+      vi.stubGlobal('fetch', fetchMock);
+      stubWindowWithExpiredListener();
+
+      await expect(apiRequest('/api/v1/products')).rejects.toMatchObject({ status: 401 });
+
+      const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect(url).toBe(REFRESH_URL);
+      expect(init).toMatchObject({
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+    });
+
+    it('las peticiones simultáneas con 401 comparten una sola renovación', async () => {
+      let productCalls = 0;
+      const fetchMock = vi.fn(async (url: string) => {
+        if (url === REFRESH_URL) {
+          return jsonResponse({ success: true, data: {}, message: 'ok' });
+        }
+
+        productCalls += 1;
+        return productCalls <= 2
+          ? new Response(null, { status: 401 })
+          : jsonResponse({ success: true, data: { n: productCalls }, message: 'ok' });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const results = await Promise.all([
+        apiRequest('/api/v1/products'),
+        apiRequest('/api/v1/products'),
+      ]);
+
+      expect(results).toHaveLength(2);
+      expect(refreshCalls(fetchMock)).toBe(1);
+    });
   });
 });

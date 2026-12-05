@@ -25,12 +25,17 @@ export const authApi = {
   },
 
   // Cookie-only: el refreshToken vive en la cookie httpOnly y el navegador lo
-  // adjunta solo. La respuesta trae la sesión completa (usuario + tokens) para
-  // restaurar el estado tras recargar la página.
-  refresh(): Promise<AuthSession> {
-    return apiRequest<AuthSession>('/api/v1/auth/refresh', {
-      method: 'POST',
-    });
+  // adjunta solo. La respuesta trae el usuario para restaurar el estado tras
+  // recargar la página. `timeoutMs` evita que un servidor que no responde deje
+  // la restauración colgada: el fallo se trata como transitorio y se reintenta.
+  refresh(timeoutMs?: number): Promise<AuthSession> {
+    return apiRequest<AuthSession>(
+      '/api/v1/auth/refresh',
+      {
+        method: 'POST',
+      },
+      timeoutMs
+    );
   },
 
   logout(): Promise<void> {

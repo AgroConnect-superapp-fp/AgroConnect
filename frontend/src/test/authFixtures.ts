@@ -32,6 +32,7 @@ export function createAuthValue(
     register: vi.fn(async () => undefined),
     loginDemo: vi.fn(),
     logout: vi.fn(async () => undefined),
+    retrySession: vi.fn(),
     ...overrides,
   };
 }

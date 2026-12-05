@@ -105,6 +105,13 @@ test('un productor publica una cosecha con una imagen', async ({ page }) => {
     route.fulfill({ status: 200, contentType: 'image/png', body: image })
   );
 
+  // El login por API deja las cookies en el contexto del navegador, pero el
+  // cliente solo restaura la sesión si encuentra la «pista de sesión» que
+  // escribe el login de la interfaz (hallazgo C3). Se siembra esa pista.
+  await page.addInitScript(() => {
+    window.localStorage.setItem('agroconnect:session-hint', '1');
+  });
+
   await page.goto('/');
   await expect(page.getByTestId('dashboard-bienvenida')).toBeVisible();
   await page.getByTestId('dashboard-publish').click();
