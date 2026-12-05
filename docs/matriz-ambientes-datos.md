@@ -16,10 +16,10 @@
 | Codificación | UTF8 | UTF8 | Por verificar | Por verificar |
 | Collation | en_US.utf8 | en_US.utf8 | Por verificar | Por verificar |
 | Timezone | Etc/UTC | Etc/UTC | Por verificar | Por verificar |
-| Migraciones | 12 | 12 | Por verificar | Por verificar |
+| Migraciones | 13 | 13 | Por verificar | Por verificar |
 | RLS | 0 | 0 | Por verificar | Por verificar |
 | Backup | No aplica | No aplica | Pendiente | Pendiente |
-| Salud actual | No aplica | No aplica | Por verificar | **/health 200; /ready 200; login OK (27/11)** |
+| Salud actual | No aplica | No aplica | Por verificar | Cambia con el tiempo: se comprueba con `npm run diagnose:prod` |
 | Evidencia | `inventario-2026-11-26-*` + instalación limpia | `prisma migrate status` | Bloqueado por `RENDER_API_KEY` | Bloqueado por `RENDER_API_KEY` |
 
 **Regla:** ningún ambiente se considera equivalente hasta que la ficha tenga versión, extensión, collation, timezone, migraciones y evidencia de instalación limpia.
@@ -44,13 +44,13 @@ psql "postgresql://agroconnect:agroconnect@127.0.0.1:55432/agroconnect_env_check
   -c "select version(); select extname, extversion from pg_extension; show timezone;"
 ```
 
-**Resultado local:** 12 migraciones aplicadas manualmente, PostGIS 3.4.3, 13 tablas (10 app + 3 PostGIS) en `agroconnect_env_check`. Evidencia: `docs/evidencias/sql/instalacion-limpia-2026-11-26.txt`. Falta repetirlo con `prisma migrate deploy` y en staging.
+**Resultado local (26/11, con las 12 migraciones de ese día; la 13.ª, `20261127050630_add_audit_events`, es del 27/11):** 12 migraciones aplicadas manualmente, PostGIS 3.4.3, 13 tablas (10 app + 3 PostGIS) en `agroconnect_env_check`. Evidencia: `docs/evidencias/sql/instalacion-limpia-2026-11-26.txt`. Falta repetirlo con `prisma migrate deploy` y en staging.
 
 ---
 
 ## 3. Brechas
 
-- Staging y producción no se verificaron por falta de `RENDER_API_KEY`. Producción respondió **503 en `/health/ready`** el 27/11/2026. Tras agregar SMTP y reconectar Supabase, `/health` y `/health/ready` responden 200. Login inválido devuelve 401; las tablas existen. `/api/v1/products` responde 404 porque `main` no contiene el código actual del marketplace. Evidencia: `docs/evidencias/render-health-2026-11-27-3.txt`.
+- Staging y producción no se verificaron por falta de `RENDER_API_KEY`. El estado de salud de producción cambia: se comprueba con `npm run diagnose:prod` (solo lectura) y no con esta matriz. La última evidencia archivada es del 27/11/2026: `docs/evidencias/render-health-2026-11-27-3.txt`.
 - No se ha ejecutado la instalación limpia anterior.
 - No se ha medido RPO/RTO real (ADR-028).
 - La matriz debe actualizarse cuando cambie la infraestructura.
