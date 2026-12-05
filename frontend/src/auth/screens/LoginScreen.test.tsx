@@ -156,6 +156,8 @@ describe('LoginScreen', () => {
       expect(confirmation).toHaveTextContent(
         'Si el correo está registrado y sin verificar, recibirás un nuevo enlace.'
       );
+      // El API envía un correo por minuto y cuenta: se avisa de la espera.
+      expect(confirmation).toHaveTextContent('espera un minuto');
       // El correo se normaliza igual que en el login.
       expect(mockedResend).toHaveBeenCalledExactlyOnceWith('maria.lopez@example.com');
       expect(screen.queryByRole('button', { name: RESEND_BUTTON })).toBeNull();

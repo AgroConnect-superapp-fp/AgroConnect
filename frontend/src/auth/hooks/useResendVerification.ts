@@ -1,9 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
 import { ApiError, authApi } from '../api/authClient';
 
-/** Respuesta neutra: no revela si el correo existe ni si ya estaba verificado. */
+/**
+ * Respuesta neutra: no revela si el correo existe ni si ya estaba verificado.
+ * El API envía como máximo un correo por minuto y por cuenta (responde igual de
+ * neutro dentro de ese minuto), por eso se avisa de la espera.
+ */
 export const RESEND_SENT_MESSAGE =
-  'Si el correo está registrado y sin verificar, recibirás un nuevo enlace.';
+  'Si el correo está registrado y sin verificar, recibirás un nuevo enlace. Revisa también la carpeta de spam; si acabas de pedir uno, espera un minuto antes de volver a intentar.';
 
 export const RESEND_RATE_LIMITED_MESSAGE =
   'Demasiados intentos. Espera unos minutos e intenta de nuevo.';
