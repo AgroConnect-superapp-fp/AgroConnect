@@ -40,7 +40,8 @@ export function FormField({
   step,
   maxLength,
 }: FormFieldProps): React.ReactElement {
-  const helpId = help ? `${id}-help` : undefined;
+  // `Field` oculta la ayuda mientras hay un error; el id solo se referencia si existe.
+  const helpId = help && !error ? `${id}-help` : undefined;
   const errorId = error ? `${id}-error` : undefined;
 
   return (
