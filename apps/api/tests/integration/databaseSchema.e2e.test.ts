@@ -107,7 +107,7 @@ describe('DATABASE_SCHEMA distinto de public (A6)', () => {
 
   afterAll(async () => {
     try {
-      await prisma?.onModuleDestroy();
+      await prisma?.onApplicationShutdown();
     } finally {
       await admin.query(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
       await admin.end();

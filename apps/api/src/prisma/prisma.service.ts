@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../generated/prisma/client';
@@ -21,12 +21,18 @@ import { attachPoolHandlers, buildPoolConfig } from './poolConfig';
  * El pool de `pg` va acotado (ver `poolConfig.ts`): espera máxima de conexión,
  * tiempo máximo por sentencia, manejador de errores de las conexiones
  * inactivas y `search_path` fijado en cada conexión nueva (el SQL crudo de los
- * repositorios no califica las tablas con el schema). El cierre ordenado
- * (`onModuleDestroy`) se activa en `main.ts` con `app.enableShutdownHooks()`,
- * que reacciona a SIGTERM.
+ * repositorios no califica las tablas con el schema).
+ *
+ * Cierre ordenado: `main.ts` llama a `app.enableShutdownHooks()` para que Nest
+ * reaccione a SIGTERM. La conexión se cierra en `onApplicationShutdown` y NO
+ * en `onModuleDestroy`: Nest ejecuta `onModuleDestroy` antes de cerrar el
+ * servidor HTTP, así que una petición en vuelo encontraría el pool cerrado
+ * («Cannot use a pool after calling end on the pool») y respondería 500.
+ * `onApplicationShutdown` corre cuando el servidor ya dejó de aceptar
+ * conexiones y las peticiones en curso terminaron.
  */
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService extends PrismaClient implements OnModuleInit, OnApplicationShutdown {
   private readonly pool: Pool;
 
   constructor() {
@@ -54,7 +60,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     logger.info({ schema: env.DATABASE_SCHEMA }, 'Prisma conectado');
   }
 
-  async onModuleDestroy(): Promise<void> {
+  async onApplicationShutdown(): Promise<void> {
     try {
       await this.$disconnect();
     } finally {

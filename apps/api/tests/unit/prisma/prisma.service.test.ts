@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import { PrismaService } from '../../../src/prisma/prisma.service';
 
 describe('PrismaService', () => {
-  it('conecta y desconecta el pool en el ciclo de vida del módulo', async () => {
+  it('conecta al iniciar el módulo y desconecta el pool al apagar la aplicación', async () => {
     const service = new PrismaService();
     const connect = jest.spyOn(service, '$connect').mockResolvedValue(undefined);
     const disconnect = jest.spyOn(service, '$disconnect').mockResolvedValue(undefined);
@@ -10,7 +10,7 @@ describe('PrismaService', () => {
     await service.onModuleInit();
     expect(connect).toHaveBeenCalledTimes(1);
 
-    await service.onModuleDestroy();
+    await service.onApplicationShutdown();
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -42,12 +42,12 @@ describe('PrismaService', () => {
     const end = jest.spyOn(pool, 'end');
     jest.spyOn(service, '$disconnect').mockRejectedValue(new Error('adapter ya cerrado'));
 
-    await expect(service.onModuleDestroy()).rejects.toThrow('adapter ya cerrado');
+    await expect(service.onApplicationShutdown()).rejects.toThrow('adapter ya cerrado');
     expect(end).toHaveBeenCalledTimes(1);
 
     // Un segundo cierre (el adapter ya terminó el pool) no impide el apagado.
     jest.spyOn(service, '$disconnect').mockResolvedValue(undefined);
-    await expect(service.onModuleDestroy()).resolves.toBeUndefined();
+    await expect(service.onApplicationShutdown()).resolves.toBeUndefined();
     expect(end).toHaveBeenCalledTimes(2);
   });
 });
