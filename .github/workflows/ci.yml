@@ -217,6 +217,19 @@ jobs:
     runs-on: ubuntu-latest
     needs: [api, frontend, e2e]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Ambiente `production` (A4): el secreto VERCEL_TOKEN debe existir EN ESE
+    # AMBIENTE (Settings → Environments → production → Environment secrets).
+    # Los secretos de un ambiente solo los lee un job que lo declare, así que un
+    # workflow de una rama `feature/**` ya no puede usar el token.
+    # ACCIÓN HUMANA, fuera del repositorio (detalle en
+    # docs/runbook-migraciones-produccion.md §2):
+    #   1. Crear el ambiente `production` y limitar «Deployment branches» a `main`.
+    #   2. Exigir un revisor si el plan lo permite.
+    #   3. Crear VERCEL_TOKEN en ese ambiente (token nuevo) y borrar el secreto
+    #      de repositorio con el mismo nombre. Mientras el secreto de repositorio
+    #      exista, GitHub lo usa cuando el ambiente no tiene uno propio.
+    # Si no hay token, el paso «Verificar VERCEL_TOKEN» falla cerrado.
+    environment: production
     env:
       VERCEL_ORG_ID: team_IPTpVtm8CrxhxB4qo8AFvV4j
       VERCEL_PROJECT_ID: prj_B1w9PUpDOqV9P104MgoVk61vDnab
