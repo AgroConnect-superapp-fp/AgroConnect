@@ -137,6 +137,12 @@ carpeta `agroconnect/smoke` sea escribible. El límite real de tamaño de archiv
 - API: redeploy de la versión anterior en Render.
 - Si se cambia de base, conservar la anterior en solo lectura durante la
   ventana de verificación.
+- **Respaldos de staging (`docker-compose.staging.yml`):** `staging-respaldo-pg`
+  y `staging-respaldo-mongo` escriben cada 24 h, con 30 días de retención, en el
+  volumen Docker `agroconnect_staging_respaldos`, que vive en el mismo host que
+  las bases. Si el host se pierde, se pierden las bases y sus respaldos a la
+  vez. Hace falta una copia externa (otro host o almacenamiento de objetos)
+  antes de contar con esos respaldos para la recuperación.
 
 ## 9. Seguridad mínima
 
