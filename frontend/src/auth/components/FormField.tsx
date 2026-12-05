@@ -14,6 +14,8 @@ interface FormFieldProps {
   placeholder?: string;
   autoComplete?: string;
   inputMode?: InputHTMLAttributes<HTMLInputElement>['inputMode'];
+  /** Paso de un `type="number"`; con `"any"` el navegador admite cualquier decimal. */
+  step?: InputHTMLAttributes<HTMLInputElement>['step'];
   maxLength?: number;
 }
 
@@ -35,6 +37,7 @@ export function FormField({
   placeholder,
   autoComplete,
   inputMode,
+  step,
   maxLength,
 }: FormFieldProps): React.ReactElement {
   const helpId = help ? `${id}-help` : undefined;
@@ -52,6 +55,7 @@ export function FormField({
         placeholder={placeholder}
         autoComplete={autoComplete}
         inputMode={inputMode}
+        step={step}
         maxLength={maxLength}
         required={required}
         invalid={Boolean(error)}
