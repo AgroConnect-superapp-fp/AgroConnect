@@ -410,3 +410,36 @@ jobs:
       # los motores de Prisma, así que el job es rápido y estable.
       - name: Auditoría de dependencias de producción (SAST)
         run: npm audit --omit=dev --audit-level=critical
+
+  # D6: `main` solo recibe PR desde `develop` (release) o desde `hotfix/*`
+  # (SPEC §7). Hoy 22 de 37 PR a `main` salieron de otras ramas y nada lo
+  # impedía. Este check no es requerido todavía: el orquestador lo agrega al
+  # ruleset de `main` cuando el equipo lo apruebe.
+  #
+  # `github.head_ref` lo controla quien abre el PR: llega por variable de entorno
+  # y nunca se interpola dentro del script.
+  origen-release:
+    name: Origen de la release (develop o hotfix/*)
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verificar la rama de origen del PR
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "::error::El PR a main viene del fork $HEAD_REPO. Los PR a main salen de develop o de hotfix/* de este repositorio."
+            exit 1
+          fi
+          case "$HEAD_REF" in
+            develop | hotfix/*)
+              echo "Origen válido para main: $HEAD_REF"
+              ;;
+            *)
+              echo "::error::El PR a main sale de '$HEAD_REF'. Solo se aceptan develop o hotfix/*; el resto de las ramas entra por un PR a develop."
+              exit 1
+              ;;
+          esac
