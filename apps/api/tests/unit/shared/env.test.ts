@@ -1,4 +1,5 @@
 import { envSchema, parseEnv } from '../../../src/shared/config/env';
+import { parseDurationToSeconds } from '../../../src/modules/identity/infrastructure/services/JwtTokenService';
 
 const MINIMO_VALIDO = {
   DATABASE_URL: 'postgresql://agroconnect:agroconnect_dev@localhost:5434/agroconnect_test',
@@ -136,5 +137,61 @@ describe('configuración de entorno', () => {
   it('expone el esquema para reutilizarlo en otros puntos', () => {
     const resultado = envSchema.safeParse(MINIMO_VALIDO);
     expect(resultado.success).toBe(true);
+  });
+});
+
+describe('expiración de los JWT (L9)', () => {
+  it.each(['30s', '15m', '2h', '7d'])('acepta la duración %j en las dos variables', (valor) => {
+    const env = parseEnv({
+      ...MINIMO_VALIDO,
+      JWT_ACCESS_EXPIRES_IN: valor,
+      JWT_REFRESH_EXPIRES_IN: valor,
+    });
+
+    expect(env.JWT_ACCESS_EXPIRES_IN).toBe(valor);
+    expect(env.JWT_REFRESH_EXPIRES_IN).toBe(valor);
+  });
+
+  it('normaliza los espacios alrededor del valor', () => {
+    const env = parseEnv({ ...MINIMO_VALIDO, JWT_ACCESS_EXPIRES_IN: ' 15m ' });
+
+    expect(env.JWT_ACCESS_EXPIRES_IN).toBe('15m');
+  });
+
+  it.each(['15min', '15', 'm', '1.5h', '-5m', '15 m', '1w', ''])(
+    'rechaza al arrancar la duración %j (antes fallaba en el primer login)',
+    (valor) => {
+      expect(() => parseEnv({ ...MINIMO_VALIDO, JWT_ACCESS_EXPIRES_IN: valor })).toThrow(
+        /JWT_ACCESS_EXPIRES_IN: Usa el formato <número><s\|m\|h\|d>/,
+      );
+      expect(() => parseEnv({ ...MINIMO_VALIDO, JWT_REFRESH_EXPIRES_IN: valor })).toThrow(
+        /JWT_REFRESH_EXPIRES_IN: Usa el formato <número><s\|m\|h\|d>/,
+      );
+    },
+  );
+
+  it.each(['0s', '0m', '00d'])('rechaza la duración nula %j: el token nacería vencido', (valor) => {
+    expect(() => parseEnv({ ...MINIMO_VALIDO, JWT_ACCESS_EXPIRES_IN: valor })).toThrow(
+      /mayor que cero/,
+    );
+  });
+
+  it('el patrón del entorno y el de JwtTokenService coinciden (misma regex)', () => {
+    const muestras = ['30s', '15m', '2h', '7d', '15min', '15', '1.5h', '15 m', '1w', '-5m', 'm'];
+
+    for (const muestra of muestras) {
+      const aceptaElEntorno = envSchema.safeParse({
+        ...MINIMO_VALIDO,
+        JWT_ACCESS_EXPIRES_IN: muestra,
+      }).success;
+      let aceptaElServicio = true;
+      try {
+        parseDurationToSeconds(muestra);
+      } catch {
+        aceptaElServicio = false;
+      }
+
+      expect({ muestra, aceptaElEntorno }).toEqual({ muestra, aceptaElEntorno: aceptaElServicio });
+    }
   });
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DURATION_PATTERN } from './duration';
 
 /**
  * Validación del entorno de @agroconnect/api.
@@ -20,6 +21,17 @@ export function parseCorsOrigins(raw: string): string[] {
     .filter((origin) => origin.length > 0);
 }
 
+/**
+ * Duración de un JWT (`15m`, `7d`...). Se valida al arrancar con el mismo
+ * patrón que usa `JwtTokenService`; una duración de cero produciría tokens
+ * vencidos desde su emisión, así que tampoco se admite.
+ */
+const jwtDurationSchema = z
+  .string()
+  .trim()
+  .regex(DURATION_PATTERN, 'Usa el formato <número><s|m|h|d>, por ejemplo 15m o 7d')
+  .refine((value) => Number.parseInt(value, 10) > 0, 'La duración debe ser mayor que cero');
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -28,8 +40,8 @@ export const envSchema = z
     DATABASE_SCHEMA: z.string().default('public'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET debe tener al menos 32 caracteres'),
-    JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
-    JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+    JWT_ACCESS_EXPIRES_IN: jwtDurationSchema.default('15m'),
+    JWT_REFRESH_EXPIRES_IN: jwtDurationSchema.default('7d'),
     JWT_ISSUER: z.string().default('agroconnect-api'),
     JWT_AUDIENCE: z.string().default('agroconnect-web'),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
