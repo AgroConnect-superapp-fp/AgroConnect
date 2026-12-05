@@ -5,7 +5,6 @@ node_modules/
 dist/
 dist-ssr/
 frontend/dist/
-backend/src/generated/
 apps/api/src/generated/
 
 # Pruebas y cobertura
@@ -19,7 +18,7 @@ playwright-report/
 .env.local
 .env.*.local
 *.local
-backend/.env
+apps/api/.env
 frontend/.env.local
 
 # Material interno del proyecto formativo
@@ -61,6 +60,7 @@ npm-debug.log*
 .vercel
 .env*
 !.env.example
+!.env.staging.example
 
 # Backups locales de base de datos
 backups/
