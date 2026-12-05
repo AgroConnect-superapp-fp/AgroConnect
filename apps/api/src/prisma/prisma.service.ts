@@ -31,7 +31,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor() {
     const pool = new Pool(
-      buildPoolConfig({ connectionString: env.DATABASE_URL, schema: env.DATABASE_SCHEMA }),
+      buildPoolConfig({
+        connectionString: env.DATABASE_URL,
+        schema: env.DATABASE_SCHEMA,
+        sslCaPath: env.DATABASE_SSL_CA,
+      }),
     );
     attachPoolHandlers(pool, logger);
 

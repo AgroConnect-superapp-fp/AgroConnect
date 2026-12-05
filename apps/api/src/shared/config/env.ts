@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DATABASE_SCHEMA_MAX_LENGTH, DATABASE_SCHEMA_PATTERN } from './databaseSchema';
 import { DURATION_PATTERN } from './duration';
+import { readCaCertificate } from './sslCa';
 
 /**
  * Validación del entorno de @agroconnect/api.
@@ -47,6 +48,16 @@ export const envSchema = z
         'DATABASE_SCHEMA solo admite minúsculas, dígitos y guion bajo, y no puede empezar por un dígito',
       )
       .default('public'),
+    // Ruta a un PEM con la CA privada que firma el certificado de PostgreSQL.
+    // Opcional: sin ella la conexión no cambia. Si se define, la API conecta por
+    // TLS verificando el servidor contra esa CA y esta variable tiene prioridad
+    // sobre los parámetros ssl* de DATABASE_URL (ver `prisma/poolConfig.ts`).
+    // Una cadena vacía cuenta como no definida.
+    DATABASE_SSL_CA: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => (value ? value : undefined)),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET debe tener al menos 32 caracteres'),
     JWT_ACCESS_EXPIRES_IN: jwtDurationSchema.default('15m'),
@@ -104,6 +115,18 @@ export const envSchema = z
         message:
           'Configura CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET juntas, o ninguna',
       });
+    }
+
+    if (data.DATABASE_SSL_CA) {
+      try {
+        readCaCertificate(data.DATABASE_SSL_CA);
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DATABASE_SSL_CA'],
+          message: error instanceof Error ? error.message : 'No se pudo leer el certificado',
+        });
+      }
     }
 
     if (data.NODE_ENV === 'production' && (!data.SMTP_HOST || data.SMTP_HOST.trim().length === 0)) {

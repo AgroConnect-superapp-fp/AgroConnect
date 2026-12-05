@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { envSchema, parseEnv } from '../../../src/shared/config/env';
 import { parseDurationToSeconds } from '../../../src/modules/identity/infrastructure/services/JwtTokenService';
 
@@ -213,6 +216,54 @@ describe('DATABASE_SCHEMA (A6)', () => {
   ])('rechaza el schema %j porque se interpola entre comillas en search_path', (schema) => {
     expect(() => parseEnv({ ...MINIMO_VALIDO, DATABASE_SCHEMA: schema })).toThrow(
       /DATABASE_SCHEMA/,
+    );
+  });
+});
+
+describe('DATABASE_SSL_CA (B14)', () => {
+  let directorio: string;
+  let caValida: string;
+
+  beforeAll(() => {
+    directorio = mkdtempSync(path.join(os.tmpdir(), 'agroconnect-env-ca-'));
+    caValida = path.join(directorio, 'ca.crt');
+    writeFileSync(
+      caValida,
+      '-----BEGIN CERTIFICATE-----\nMIIBprueba\n-----END CERTIFICATE-----\n',
+    );
+  });
+
+  afterAll(() => {
+    rmSync(directorio, { recursive: true, force: true });
+  });
+
+  it('es opcional: sin la variable, o vacía, nada cambia', () => {
+    expect(parseEnv(MINIMO_VALIDO).DATABASE_SSL_CA).toBeUndefined();
+    expect(parseEnv({ ...MINIMO_VALIDO, DATABASE_SSL_CA: '' }).DATABASE_SSL_CA).toBeUndefined();
+    expect(parseEnv({ ...MINIMO_VALIDO, DATABASE_SSL_CA: '   ' }).DATABASE_SSL_CA).toBeUndefined();
+  });
+
+  it('acepta la ruta de un certificado PEM legible', () => {
+    expect(parseEnv({ ...MINIMO_VALIDO, DATABASE_SSL_CA: ` ${caValida} ` }).DATABASE_SSL_CA).toBe(
+      caValida,
+    );
+  });
+
+  it('rechaza al arrancar una ruta inexistente', () => {
+    expect(() =>
+      parseEnv({ ...MINIMO_VALIDO, DATABASE_SSL_CA: path.join(directorio, 'falta.crt') }),
+    ).toThrow(/DATABASE_SSL_CA: el archivo ".*falta\.crt" no existe/);
+  });
+
+  it('rechaza un archivo que no es un certificado y no revela su contenido', () => {
+    const otro = path.join(directorio, 'otro.txt');
+    writeFileSync(otro, 'CONTENIDO-SECRETO');
+
+    expect(() => parseEnv({ ...MINIMO_VALIDO, DATABASE_SSL_CA: otro })).toThrow(
+      /no contiene un certificado PEM/,
+    );
+    expect(() => parseEnv({ ...MINIMO_VALIDO, DATABASE_SSL_CA: otro })).not.toThrow(
+      /CONTENIDO-SECRETO/,
     );
   });
 });

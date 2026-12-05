@@ -1,4 +1,7 @@
-import { Pool, type ClientBase } from 'pg';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Client, Pool, type ClientBase } from 'pg';
 import {
   POOL_CONNECTION_TIMEOUT_MS,
   POOL_IDLE_TIMEOUT_MS,
@@ -133,5 +136,113 @@ describe('attachPoolHandlers (B10)', () => {
     expect(() => pool.emit('error', new Error('conexión cortada'), {} as never)).toThrow(
       'conexión cortada',
     );
+  });
+});
+
+describe('buildPoolConfig: CA privada de PostgreSQL (B14)', () => {
+  const PEM = '-----BEGIN CERTIFICATE-----\nMIIBcaDePrueba\n-----END CERTIFICATE-----\n';
+  let directorio: string;
+  let rutaCa: string;
+
+  beforeAll(() => {
+    directorio = mkdtempSync(path.join(os.tmpdir(), 'agroconnect-pool-ca-'));
+    rutaCa = path.join(directorio, 'ca.crt');
+    writeFileSync(rutaCa, PEM);
+  });
+
+  afterAll(() => {
+    rmSync(directorio, { recursive: true, force: true });
+  });
+
+  /**
+   * Lo que `pg` usaría de verdad al conectar, sin abrir ninguna conexión.
+   * `connectionParameters` no está en los tipos de `@types/pg` (es interno,
+   * pero estable): es donde `pg` combina la URL con las opciones.
+   */
+  function tlsEfectivo(config: ConstructorParameters<typeof Client>[0]): unknown {
+    const client = new Client(config) as unknown as { connectionParameters: { ssl: unknown } };
+    return client.connectionParameters.ssl;
+  }
+
+  it('sin DATABASE_SSL_CA nada cambia: ni `ssl` ni la cadena de conexión', () => {
+    const url = `${URL_DE_PRUEBA}?sslmode=verify-full&application_name=agroconnect`;
+
+    const config = buildPoolConfig({ connectionString: url, schema: 'public' });
+
+    expect(config.connectionString).toBe(url);
+    expect(config).not.toHaveProperty('ssl');
+  });
+
+  it('con la CA arma ssl: { ca } con verificación completa del servidor', () => {
+    const config = buildPoolConfig({
+      connectionString: URL_DE_PRUEBA,
+      schema: 'public',
+      sslCaPath: rutaCa,
+    });
+
+    expect(config.ssl).toEqual({ ca: PEM, rejectUnauthorized: true });
+    expect(config.connectionString).toBe(URL_DE_PRUEBA);
+    expect(tlsEfectivo(config)).toEqual({ ca: PEM, rejectUnauthorized: true });
+  });
+
+  it('la CA llega al cliente aunque la URL traiga sslmode (pg la aplicaría por encima)', () => {
+    const url = `${URL_DE_PRUEBA}?sslmode=verify-full&application_name=agroconnect`;
+
+    // Caracterización de pg: con ssl* en la URL, un `ssl` explícito se pierde.
+    expect(tlsEfectivo({ connectionString: url, ssl: { ca: PEM } })).toEqual({});
+
+    const config = buildPoolConfig({ connectionString: url, schema: 'public', sslCaPath: rutaCa });
+
+    expect(tlsEfectivo(config)).toEqual({ ca: PEM, rejectUnauthorized: true });
+    // Solo se quitan los parámetros de TLS: el resto de la URL se conserva.
+    expect(config.connectionString).toBe(`${URL_DE_PRUEBA}?application_name=agroconnect`);
+  });
+
+  it.each(['sslmode=disable', 'ssl=false', 'sslmode=no-verify', 'sslrootcert=/otra/ca.crt'])(
+    'DATABASE_SSL_CA tiene prioridad sobre %s de la URL',
+    (parametro) => {
+      const config = buildPoolConfig({
+        connectionString: `${URL_DE_PRUEBA}?${parametro}`,
+        schema: 'public',
+        sslCaPath: rutaCa,
+      });
+
+      expect(config.connectionString).toBe(URL_DE_PRUEBA);
+      expect(tlsEfectivo(config)).toEqual({ ca: PEM, rejectUnauthorized: true });
+    },
+  );
+
+  it('conserva usuario, contraseña y base de la URL', () => {
+    const url = 'postgresql://usuario:cl%40ve@db.interna:5432/agroconnect?sslmode=verify-full';
+
+    const config = buildPoolConfig({ connectionString: url, schema: 'public', sslCaPath: rutaCa });
+
+    expect(config.connectionString).toBe(
+      'postgresql://usuario:cl%40ve@db.interna:5432/agroconnect',
+    );
+  });
+
+  it('falla sin revelar la URL (lleva la contraseña) si no es una URL válida', () => {
+    const invalida = 'esto no es una url con clave-secreta';
+
+    let mensaje = '';
+    try {
+      buildPoolConfig({ connectionString: invalida, schema: 'public', sslCaPath: rutaCa });
+    } catch (error) {
+      mensaje = error instanceof Error ? error.message : '';
+    }
+
+    expect(mensaje).toBe('DATABASE_URL no es una URL válida: no se puede aplicar DATABASE_SSL_CA');
+    expect(mensaje).not.toContain('clave-secreta');
+  });
+
+  it('falla al armar el pool si el archivo de la CA ya no existe', () => {
+    expect(() =>
+      buildPoolConfig({
+        connectionString: URL_DE_PRUEBA,
+        schema: 'public',
+        sslCaPath: path.join(directorio, 'falta.crt'),
+      }),
+    ).toThrow(/no existe/);
   });
 });

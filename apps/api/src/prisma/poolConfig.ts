@@ -1,5 +1,6 @@
 import type { ClientBase, Pool, PoolConfig } from 'pg';
 import { isValidDatabaseSchema } from '../shared/config/databaseSchema';
+import { readCaCertificate } from '../shared/config/sslCa';
 import { summarizeError } from '../shared/errors/errorSummary';
 
 /**
@@ -44,6 +45,44 @@ export interface PoolSettings {
   readonly connectionString: string;
   /** Schema de la aplicación (`DATABASE_SCHEMA`); ya validado por `env.ts`. */
   readonly schema: string;
+  /** Ruta al PEM de la CA que firma el certificado del servidor (`DATABASE_SSL_CA`). */
+  readonly sslCaPath?: string;
+}
+
+/** Parámetros de TLS que `pg` lee de la cadena de conexión (libpq). */
+const SSL_URL_PARAMS = ['ssl', 'sslmode', 'sslcert', 'sslkey', 'sslrootcert'] as const;
+
+/**
+ * TLS con una CA privada.
+ *
+ * `ssl: { ca }` por sí solo NO basta: `pg` aplica los parámetros ssl* de la
+ * cadena de conexión por encima de la opción `ssl` (con `?sslmode=require` el
+ * `ssl` explícito queda en `{}` y la CA se pierde; con `sslmode=disable` queda
+ * en `false`). Por eso se quitan de la URL y la conexión usa solo la CA dada,
+ * con verificación completa del servidor (certificado y nombre de host).
+ * Documentado: `DATABASE_SSL_CA` tiene prioridad sobre los parámetros ssl* de
+ * `DATABASE_URL`.
+ *
+ * El contenido del PEM solo viaja dentro de `ssl.ca`; no se registra nunca.
+ */
+function privateCaOptions(
+  connectionString: string,
+  caPath: string,
+): Pick<PoolConfig, 'connectionString' | 'ssl'> {
+  const ca = readCaCertificate(caPath);
+
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    // Sin eco de la cadena: lleva la contraseña.
+    throw new Error('DATABASE_URL no es una URL válida: no se puede aplicar DATABASE_SSL_CA');
+  }
+  for (const param of SSL_URL_PARAMS) {
+    url.searchParams.delete(param);
+  }
+
+  return { connectionString: url.toString(), ssl: { ca, rejectUnauthorized: true } };
 }
 
 /**
@@ -68,12 +107,18 @@ export type PoolOptions = Omit<PoolConfig, 'onConnect'> & {
  * lo marca obsoleto y `pg@9` lo hará fallar) y un error del `SET` se perdería.
  * Con `onConnect`, si la sentencia falla el pool descarta la conexión y le
  * devuelve el error a quien la pidió.
+ *
+ * Sin `sslCaPath` la cadena de conexión se usa tal cual. Con él, ver
+ * `privateCaOptions`.
  */
 export function buildPoolConfig(settings: PoolSettings): PoolOptions {
   const searchPath = searchPathStatement(settings.schema);
+  const connection = settings.sslCaPath
+    ? privateCaOptions(settings.connectionString, settings.sslCaPath)
+    : { connectionString: settings.connectionString };
 
   return {
-    connectionString: settings.connectionString,
+    ...connection,
     connectionTimeoutMillis: POOL_CONNECTION_TIMEOUT_MS,
     idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
     statement_timeout: POOL_STATEMENT_TIMEOUT_MS,
