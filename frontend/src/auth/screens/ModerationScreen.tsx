@@ -111,7 +111,7 @@ export function ModerationScreen({ onBack }: ModerationScreenProps): React.React
               setError(null);
               setReloadKey((value) => value + 1);
             }}
-            className="mt-2 min-h-10 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+            className="mt-2 min-h-12 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
           >
             Reintentar
           </button>

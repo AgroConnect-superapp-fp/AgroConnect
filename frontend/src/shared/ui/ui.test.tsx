@@ -76,6 +76,14 @@ describe('Field e Input', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('el borde usa gray-500 (4,84:1), no gray-300 (1,47:1): WCAG 1.4.11 pide 3:1', () => {
+    render(<Input aria-label="Correo" />);
+    const input = screen.getByLabelText('Correo');
+
+    expect(input.className).toContain('border-gray-500');
+    expect(input.className).not.toContain('border-gray-300');
+  });
+
   it('muestra la ayuda cuando no hay error', () => {
     render(
       <Field id="clave" label="Contraseña" help="Mínimo 8 caracteres">

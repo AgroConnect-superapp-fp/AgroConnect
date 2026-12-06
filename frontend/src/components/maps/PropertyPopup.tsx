@@ -51,26 +51,18 @@ function PopupCloseButton(): ReactElement {
 
   return (
     <button
+      type="button"
       onClick={handleClose}
-      className="absolute z-20 transition-all duration-200"
+      className="group absolute z-20"
       style={popupStyles.closeButton}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.background = '#EF4444';
-        e.currentTarget.style.color = 'white';
-        e.currentTarget.style.borderColor = 'white';
-        e.currentTarget.style.transform = 'scale(1.1)';
-        e.currentTarget.style.boxShadow = '0 4px 8px rgba(239,68,68,0.3)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'white';
-        e.currentTarget.style.color = '#6B7280';
-        e.currentTarget.style.borderColor = '#e5e7eb';
-        e.currentTarget.style.transform = 'scale(1)';
-        e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.1)';
-      }}
       aria-label="Cerrar popup"
     >
-      ✕
+      <span
+        aria-hidden="true"
+        className="flex h-6 w-6 items-center justify-center rounded-full border border-gray-200 bg-white text-xs font-bold leading-none text-gray-500 shadow-sm transition-all duration-200 group-hover:scale-110 group-hover:border-white group-hover:bg-red-500 group-hover:text-white group-focus-visible:ring-2 group-focus-visible:ring-agro-green"
+      >
+        ✕
+      </span>
     </button>
   );
 }

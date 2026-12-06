@@ -130,7 +130,7 @@ export function PropertyDetailModal({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 rounded-full w-8 h-8 flex items-center justify-center transition-all duration-200 z-10 font-bold hover:scale-110 hover:rotate-90 active:scale-95"
+          className="absolute top-4 right-4 bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 rounded-full w-12 h-12 flex items-center justify-center transition-all duration-200 z-10 font-bold hover:scale-110 hover:rotate-90 active:scale-95"
           aria-label="Cerrar modal"
         >
           ✕

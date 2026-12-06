@@ -252,7 +252,7 @@ export function ImageUpload({
               triggerFileInput();
             }}
             disabled={isDisabled}
-            className="min-h-11 rounded-lg bg-agro-green px-4 py-2 text-sm font-semibold text-white hover:bg-agro-dark disabled:cursor-not-allowed disabled:bg-agro-green/60"
+            className="min-h-12 rounded-lg bg-agro-green px-4 py-2 text-sm font-semibold text-white hover:bg-agro-dark disabled:cursor-not-allowed disabled:bg-agro-green/60"
           >
             Seleccionar imágenes
           </button>

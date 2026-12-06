@@ -119,6 +119,16 @@ describe('PropertyDetailModal: subida de fotos', () => {
 });
 
 describe('PropertyDetailModal: cierre', () => {
+  it('el botón de cierre mide 48×48 px (SPEC §3), no 32', () => {
+    renderModal(createAuth());
+
+    const close = screen.getByRole('button', { name: 'Cerrar modal' });
+
+    expect(close.className).toContain('w-12');
+    expect(close.className).toContain('h-12');
+    expect(close.className).not.toMatch(/\b(w|h)-8\b/);
+  });
+
   it('se cierra con el botón y con Escape', () => {
     const onClose = vi.fn();
     renderModal(createAuth(), onClose);
