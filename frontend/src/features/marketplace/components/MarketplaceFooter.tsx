@@ -1,9 +1,23 @@
-/** Pie institucional del marketplace; no depende del catálogo. */
+/** Valor de una variable opcional de Vite: vacío o ausente equivale a «no configurada». */
+function optionalValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+/**
+ * Pie institucional del marketplace; no depende del catálogo.
+ *
+ * El correo y el teléfono de contacto salen de `VITE_CONTACT_EMAIL` y
+ * `VITE_CONTACT_PHONE`. Si no están configuradas no se muestra ninguno: el
+ * repositorio no debe llevar datos de contacto de una persona.
+ */
 export function MarketplaceFooter(): React.ReactElement {
+  const contactEmail = optionalValue(import.meta.env['VITE_CONTACT_EMAIL']);
+  const contactPhone = optionalValue(import.meta.env['VITE_CONTACT_PHONE']);
+
   return (
     <footer className="mt-4 animate-fadeInUp bg-gradient-to-br from-agro-dark via-green-900 to-agro-dark text-white delay-1200">
       <div className="mx-auto max-w-7xl px-6 py-12">
-        <div className="mb-8 grid grid-cols-1 gap-8 md:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 gap-8 md:grid-cols-2">
           <div className="group">
             <h3 className="mb-3 flex items-center gap-2 text-2xl font-bold text-agro-yellow-soft transition-transform group-hover:scale-105">
               🌱 AgroConnect
@@ -12,49 +26,6 @@ export function MarketplaceFooter(): React.ReactElement {
               Conectando el campo colombiano con el mundo a través de tecnología
               geoespacial y visualización de datos agrícolas.
             </p>
-            <div className="mt-4 flex gap-3">
-              {[
-                { label: 'Facebook', icon: '📘' },
-                { label: 'Twitter', icon: '🐦' },
-                { label: 'Instagram', icon: '📷' },
-                { label: 'LinkedIn', icon: '💼' },
-              ].map((social) => (
-                <a
-                  key={social.label}
-                  href="#"
-                  aria-label={social.label}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 transition-all hover:-translate-y-1 hover:scale-110 hover:bg-agro-green"
-                >
-                  <span className="text-sm" aria-hidden="true">
-                    {social.icon}
-                  </span>
-                </a>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <h4 className="mb-3 text-lg font-bold uppercase tracking-wide text-agro-yellow-soft">
-              Enlaces Rápidos
-            </h4>
-            <ul className="space-y-2 text-sm">
-              {[
-                'Mapa Interactivo',
-                'Productores Destacados',
-                'Distribución de Cultivos',
-                'Estadísticas',
-                'Contacto',
-              ].map((link) => (
-                <li key={link}>
-                  <a
-                    href="#"
-                    className="inline-block text-green-100 transition-all hover:translate-x-2 hover:text-agro-yellow-soft"
-                  >
-                    → {link}
-                  </a>
-                </li>
-              ))}
-            </ul>
           </div>
 
           <div>
@@ -72,18 +43,22 @@ export function MarketplaceFooter(): React.ReactElement {
                   Centro de Comercio y Turismo - Armenia, Colombia
                 </span>
               </li>
-              <li className="flex items-center gap-2 transition-colors hover:text-white">
-                <span className="text-lg" aria-hidden="true">
-                  📧
-                </span>
-                <a href="mailto:agroconnet.07@gmail.com">agroconnet.07@gmail.com</a>
-              </li>
-              <li className="flex items-center gap-2 transition-colors hover:text-white">
-                <span className="text-lg" aria-hidden="true">
-                  📞
-                </span>
-                <span>+57 317 576 15 71</span>
-              </li>
+              {contactEmail && (
+                <li className="flex items-center gap-2 transition-colors hover:text-white">
+                  <span className="text-lg" aria-hidden="true">
+                    📧
+                  </span>
+                  <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+                </li>
+              )}
+              {contactPhone && (
+                <li className="flex items-center gap-2 transition-colors hover:text-white">
+                  <span className="text-lg" aria-hidden="true">
+                    📞
+                  </span>
+                  <span>{contactPhone}</span>
+                </li>
+              )}
             </ul>
           </div>
         </div>

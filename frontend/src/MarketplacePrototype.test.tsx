@@ -150,6 +150,19 @@ describe('MarketplacePrototype con la API disponible', () => {
   });
 });
 
+describe('MarketplacePrototype con el catálogo vacío', () => {
+  it('muestra un estado vacío claro, sin instrucciones de desarrollo', async () => {
+    fetchMock.mockImplementation(async () => envelope([]));
+
+    renderMarketplace();
+
+    expect(await screen.findByText('No hay propiedades registradas')).toBeInTheDocument();
+    expect(screen.getByText(/Todavía no hay fincas publicadas/)).toBeInTheDocument();
+    expect(screen.queryByText(/seed/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
+  });
+});
+
 describe('MarketplacePrototype cuando la API falla', () => {
   it('fuera de la demo muestra el error con «Reintentar» y nunca el catálogo ficticio', async () => {
     fetchMock.mockImplementationOnce(async () => serviceUnavailable());

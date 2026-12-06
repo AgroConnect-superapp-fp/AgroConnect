@@ -99,6 +99,14 @@ describe('PropertyDetailModal: subida de fotos', () => {
     ).toBeInTheDocument();
   });
 
+  it('no muestra notas técnicas de desarrollo al público', () => {
+    renderModal(createAuth());
+
+    expect(screen.queryByText(/PATCH/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/PostgreSQL/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Persistencia/)).not.toBeInTheDocument();
+  });
+
   it('sigue mostrando el detalle de la propiedad a todos', () => {
     renderModal(createAuth());
 

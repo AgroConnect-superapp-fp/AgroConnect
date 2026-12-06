@@ -16,6 +16,8 @@ Variables de entorno: copia `.env.example` a `.env.local` y completa:
 | `VITE_API_URL` | URL de la API (default `http://localhost:4000`) |
 | `VITE_CLOUDINARY_CLOUD_NAME` | Nube de Cloudinary para resolver imágenes |
 | `VITE_ERROR_REPORT_URL` | Endpoint opcional para errores de cliente; si falta, no se envía nada |
+| `VITE_CONTACT_EMAIL` | Correo público del pie del marketplace. Opcional: si falta, no se muestra ninguno |
+| `VITE_CONTACT_PHONE` | Teléfono público del pie del marketplace. Opcional: si falta, no se muestra ninguno |
 | `VITE_ENABLE_DEMO_DATA` | Solo desarrollo: `true` muestra el catálogo de demostración sin API. Apagada por defecto y **siempre ignorada en el build de producción** |
 
 El catálogo de demostración (10 fincas ficticias) solo se muestra con la sesión

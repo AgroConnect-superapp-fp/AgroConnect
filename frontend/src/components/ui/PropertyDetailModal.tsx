@@ -311,14 +311,6 @@ export function PropertyDetailModal({
                 </p>
               </div>
             </div>
-
-            {/* Architectural Note */}
-            <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 leading-relaxed animate-[fadeInUp_0.6s_ease-out_0.8s_both] hover:shadow-md transition-shadow duration-300">
-              <strong>💡 Persistencia:</strong> las imágenes subidas se guardan en
-              PostgreSQL mediante `PATCH /api/v1/products/:id`; solo el productor
-              propietario o un administrador puede modificarlas. El nombre de la propiedad
-              determina el título de la galería según su género gramatical en español.
-            </div>
           </div>
         </div>
       </div>

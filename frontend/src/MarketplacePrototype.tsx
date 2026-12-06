@@ -166,7 +166,7 @@ function App(): React.ReactElement {
         <div className="w-full max-w-md">
           <EmptyState
             title="No hay propiedades registradas"
-            description="La API está conectada pero no contiene productos. Ejecuta el seed de desarrollo para cargar las propiedades de ejemplo."
+            description="Todavía no hay fincas publicadas en el marketplace. Vuelve a consultar en unos minutos."
             action={<Button onClick={() => void refetch()}>🔄 Recargar datos</Button>}
           />
         </div>
