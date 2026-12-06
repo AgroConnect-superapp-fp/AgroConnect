@@ -27,7 +27,13 @@ function createProperty(overrides: Partial<Property> = {}): Property {
 }
 
 describe('resolveCatalogView', () => {
-  const base = { demo: false, data: undefined, isError: false, isPaused: false };
+  const base = {
+    demo: false,
+    data: undefined,
+    isError: false,
+    isPaused: false,
+    offline: false,
+  };
 
   it('muestra el catálogo de demostración solo con la sesión demo', () => {
     expect(resolveCatalogView({ ...base, demo: true })).toEqual({ kind: 'demo' });
@@ -59,6 +65,33 @@ describe('resolveCatalogView', () => {
     expect(
       resolveCatalogView({ ...base, isError: true, data: [createProperty()] })
     ).toEqual({ kind: 'catalog', source: 'saved' });
+  });
+
+  it('sin conexión, marca como guardados los datos que sí hay', () => {
+    expect(
+      resolveCatalogView({ ...base, offline: true, data: [createProperty()] })
+    ).toEqual({
+      kind: 'catalog',
+      source: 'saved',
+    });
+  });
+
+  it('sin conexión y mientras la primera consulta sigue en curso, espera en vez de fallar', () => {
+    expect(resolveCatalogView({ ...base, offline: true })).toEqual({ kind: 'loading' });
+  });
+
+  it('un error sin conexión lo dice en el mensaje', () => {
+    expect(resolveCatalogView({ ...base, offline: true, isError: true })).toEqual({
+      kind: 'error',
+      offline: true,
+    });
+  });
+
+  it('sin conexión, una lista vacía guardada no se presenta como catálogo vacío', () => {
+    expect(resolveCatalogView({ ...base, offline: true, data: [] })).toEqual({
+      kind: 'error',
+      offline: true,
+    });
   });
 
   it('muestra los datos reales vigentes sin aviso', () => {

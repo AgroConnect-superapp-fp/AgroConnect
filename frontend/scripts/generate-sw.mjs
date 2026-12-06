@@ -11,7 +11,13 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
 import { generateSW } from 'workbox-build';
+import {
+  PRODUCTS_CACHE_NAME,
+  RUNTIME_CACHING,
+  SW_LIFECYCLE,
+} from './sw-runtime-caching.mjs';
 
 const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const CACHEABLE_EXTENSIONS = /\.(js|css|html|svg|png|ico|woff2?)$/i;
@@ -31,6 +37,44 @@ async function listFiles(directory) {
   }
 
   return files;
+}
+
+/**
+ * Comprueba el `sw.js` generado: que sea JavaScript válido (las funciones de los
+ * plugins se serializan con `toString()`) y que conserve lo que la app necesita.
+ * Si falta algo, el build falla en vez de publicar un SW que no actualiza o no
+ * guarda el catálogo.
+ */
+async function verifyServiceWorker(swPath) {
+  const source = await readFile(swPath, 'utf8');
+
+  new Script(source, { filename: 'sw.js' });
+
+  const required = [
+    ['el listener de SKIP_WAITING (botón «Recargar»)', 'SKIP_WAITING'],
+    ['clientsClaim', 'clientsClaim'],
+    [`la caché ${PRODUCTS_CACHE_NAME} del catálogo`, PRODUCTS_CACHE_NAME],
+    ['la estrategia NetworkFirst', 'NetworkFirst'],
+  ];
+  for (const [label, needle] of required) {
+    if (!source.includes(needle)) {
+      throw new Error(`El service worker generado no incluye ${label}.`);
+    }
+  }
+
+  // Solo la lista pública de productos se guarda para leerla sin red.
+  for (const forbidden of [
+    '/api/v1/auth',
+    '/api/v1/profile',
+    '/api/v1/plots',
+    '/api/v1/admin',
+  ]) {
+    if (source.includes(forbidden)) {
+      throw new Error(
+        `El service worker generado menciona ${forbidden}: no debe cachearse.`
+      );
+    }
+  }
 }
 
 async function main() {
@@ -66,34 +110,14 @@ async function main() {
     additionalManifestEntries,
     swDest: join(DIST, 'sw.js'),
     navigateFallback: '/index.html',
-    // Mismos valores que `workbox` en vite.config.ts. `skipWaiting: false` incluye
-    // el listener de `SKIP_WAITING` que dispara el botón «Recargar» de la app;
-    // `clientsClaim` hace que la primera instalación controle la pestaña actual.
-    skipWaiting: false,
-    clientsClaim: true,
+    // Ciclo de vida y rutas de caché: mismos valores que `workbox` en
+    // vite.config.ts (ver scripts/sw-runtime-caching.mjs).
+    ...SW_LIFECYCLE,
     cleanupOutdatedCaches: true,
-    runtimeCaching: [
-      {
-        urlPattern: /^https:\/\/res\.cloudinary\.com\/.*/i,
-        handler: 'CacheFirst',
-        options: {
-          cacheName: 'cloudinary-images',
-          expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
-          cacheableResponse: { statuses: [0, 200] },
-        },
-      },
-      {
-        urlPattern:
-          /^https:\/\/([a-d]\.)?(tile\.openstreetmap\.org|tile\.opentopomap\.org|basemaps\.cartocdn\.com)\/.*/i,
-        handler: 'CacheFirst',
-        options: {
-          cacheName: 'map-tiles',
-          expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 7 },
-          cacheableResponse: { statuses: [0, 200] },
-        },
-      },
-    ],
+    runtimeCaching: RUNTIME_CACHING,
   });
+
+  await verifyServiceWorker(join(DIST, 'sw.js'));
 
   console.log(
     `PWA final: ${result.count} entradas precacheadas (${(totalBytes / 1024).toFixed(1)} KiB).`

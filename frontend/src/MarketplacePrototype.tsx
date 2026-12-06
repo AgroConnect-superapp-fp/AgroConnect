@@ -15,6 +15,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './auth/context/useAuth';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useProducts } from './shared/api/hooks/useProducts';
 import { queryKeys } from './shared/api/queryKeys';
 import { devLog } from './utils/devLog';
@@ -88,6 +89,7 @@ function MarketplaceLoading(): React.ReactElement {
 
 function App(): React.ReactElement {
   const { isDemo } = useAuth();
+  const online = useOnlineStatus();
   const demo = isDemo || isDemoDataForcedByEnv();
   const { data, isError, fetchStatus, refetch } = useProducts({}, { enabled: !demo });
   const queryClient = useQueryClient();
@@ -102,6 +104,7 @@ function App(): React.ReactElement {
     data,
     isError,
     isPaused: fetchStatus === 'paused',
+    offline: !online,
   });
   const viewKind = view.kind;
 

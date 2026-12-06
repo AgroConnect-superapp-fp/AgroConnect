@@ -15,6 +15,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { RUNTIME_CACHING, SW_LIFECYCLE } from './scripts/sw-runtime-caching.mjs';
 
 export default defineConfig({
   plugins: [
@@ -59,40 +60,15 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // `skipWaiting: false` hace que el SW generado escuche el mensaje
-        // `SKIP_WAITING` que envía el botón «Recargar»; `clientsClaim` deja que la
-        // primera instalación controle la pestaña actual (sin esperar otra visita).
-        // generate-sw.mjs repite estos valores en el SW final.
-        skipWaiting: false,
-        clientsClaim: true,
+        // Ciclo de vida y rutas de caché compartidos con generate-sw.mjs, que
+        // genera el SW final. Ver scripts/sw-runtime-caching.mjs.
+        ...SW_LIFECYCLE,
         cleanupOutdatedCaches: true,
         // El precache final lo genera scripts/generate-sw.mjs después del build;
         // Workbox no puede globear los assets en este entorno.
         globPatterns: [],
         navigateFallback: '/index.html',
-        runtimeCaching: [
-          {
-            // Imágenes del marketplace: se cachean tras la primera visita.
-            urlPattern: /^https:\/\/res\.cloudinary\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'cloudinary-images',
-              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            // Tiles del mapa: caché de una semana para conectividad rural.
-            urlPattern:
-              /^https:\/\/([a-d]\.)?(tile\.openstreetmap\.org|tile\.opentopomap\.org|basemaps\.cartocdn\.com)\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'map-tiles',
-              expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 7 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        runtimeCaching: RUNTIME_CACHING,
       },
     }),
   ],

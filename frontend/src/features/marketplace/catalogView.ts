@@ -25,6 +25,8 @@ interface CatalogViewInput {
   isError: boolean;
   /** `fetchStatus === 'paused'`: TanStack Query quiso consultar pero no hay red. */
   isPaused: boolean;
+  /** El navegador reporta que no hay conexión (`navigator.onLine`). */
+  offline: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export function resolveCatalogView({
   data,
   isError,
   isPaused,
+  offline,
 }: CatalogViewInput): CatalogView {
   if (demo) {
     return { kind: 'demo' };
@@ -44,14 +47,15 @@ export function resolveCatalogView({
   if (data !== undefined) {
     if (data.length === 0) {
       // Una lista vacía vieja no demuestra que el catálogo siga vacío.
-      return isError ? { kind: 'error', offline: false } : { kind: 'empty' };
+      return isError || offline ? { kind: 'error', offline } : { kind: 'empty' };
     }
 
-    return { kind: 'catalog', source: isError ? 'saved' : 'live' };
+    // Sin red no hay forma de saber si lo guardado sigue vigente: se marca igual.
+    return { kind: 'catalog', source: isError || offline ? 'saved' : 'live' };
   }
 
   if (isError) {
-    return { kind: 'error', offline: false };
+    return { kind: 'error', offline };
   }
 
   if (isPaused) {

@@ -90,6 +90,29 @@ src/
 - Reintentos solo para errores de red (`ApiError.status === 0`, máximo 2).
 - Logout, demo-logout y sesión expirada ejecutan `queryClient.clear()`.
 
+## PWA y modo sin conexión
+
+- **Registro y actualizaciones** (`src/pwa`): `registerType: 'prompt'` con el módulo
+  virtual de vite-plugin-pwa, importado de forma diferida. Una versión nueva espera
+  hasta que la persona pulse «Recargar» en el aviso «Hay una nueva versión, recarga
+  para actualizar» (el botón envía `SKIP_WAITING` al service worker). Los usuarios
+  con el service worker anterior pasan a la versión nueva una vez, al cerrar todas
+  las pestañas.
+- **Service worker**: `scripts/generate-sw.mjs` lo genera tras el build con el
+  precache real; `scripts/sw-runtime-caching.mjs` define, para `vite.config.ts` y para
+  ese script, el ciclo de vida y las reglas de caché. El build falla si el `sw.js` no
+  es JavaScript válido o le falta `SKIP_WAITING`, la caché del catálogo o la
+  estrategia `NetworkFirst`.
+- **Lectura sin conexión (etapa 1)**: solo `GET /api/v1/products` (lista pública) con
+  `NetworkFirst`: espera 4 s a la red y, si falla o tarda, responde lo último guardado.
+  Vigencia máxima de 24 h, sellada con una cabecera propia porque `Date` no es legible
+  en respuestas CORS. Nunca se guardan `/auth`, `/profile`, `/plots`, `/admin`,
+  `/products/pending` ni `/products/:id` (llevan `Cache-Control: no-store` o son
+  privados). Sin cola de escritura: queda como etapa 2 del backlog.
+- **Interfaz**: `useOnlineStatus` y el aviso «Sin conexión»; el catálogo se marca como
+  «datos guardados» si no pudo actualizarse. Las imágenes de Cloudinary y las teselas
+  del mapa siguen en `CacheFirst`.
+
 ## Pruebas
 
 ```bash

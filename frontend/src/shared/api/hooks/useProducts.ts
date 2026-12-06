@@ -25,6 +25,10 @@ export function useProducts(
     queryKey: queryKeys.products.list(filters),
     queryFn: () => fetchProducts(filters),
     staleTime: CATALOG_STALE_TIME_MS,
+    // El service worker responde la lista pública con lo último guardado cuando
+    // no hay red: la primera consulta debe salir aunque el navegador diga que
+    // está sin conexión. Si falla, los reintentos esperan a que vuelva.
+    networkMode: 'offlineFirst',
     enabled,
   });
 }

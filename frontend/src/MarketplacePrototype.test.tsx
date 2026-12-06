@@ -118,6 +118,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe('MarketplacePrototype con la API disponible', () => {
@@ -205,6 +206,37 @@ describe('MarketplacePrototype cuando la API falla', () => {
     expect(within(screen.getByRole('banner')).getByText('7.0')).toBeInTheDocument();
     expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
     expect(screen.queryByText(MOCK_PROPERTIES[0]!.name)).not.toBeInTheDocument();
+  });
+});
+
+describe('MarketplacePrototype sin conexión', () => {
+  it('con datos en la caché los muestra marcados como guardados', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    client.setQueryData(queryKeys.products.list({}), [savedProperty()]);
+
+    renderMarketplace(createAuth(), client);
+
+    expect(await screen.findByTestId('catalog-notice-saved')).toHaveTextContent(
+      'datos guardados'
+    );
+    expect((await screen.findAllByText('Finca Guardada')).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
+  });
+
+  it('sin datos guardados lo dice en lugar de mostrar un error genérico', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    renderMarketplace();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Sin conexión y sin datos guardados');
+    expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
   });
 });
 
