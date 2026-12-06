@@ -41,6 +41,8 @@ declare module 'leaflet-geosearch' {
     provider: SearchProvider;
     style?: 'bar' | 'button';
     searchLabel?: string;
+    /** `true` (por defecto en la librería) consulta al proveedor mientras se escribe. */
+    autoComplete?: boolean;
     autoClose?: boolean;
     showMarker?: boolean;
     keepResult?: boolean;
