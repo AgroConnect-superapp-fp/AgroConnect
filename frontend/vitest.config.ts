@@ -41,6 +41,14 @@ export default defineConfig({
         'src/app/AppStatus.tsx',
         'src/app/ConnectionNotice.tsx',
         'src/app/RouteErrorScreen.tsx',
+        // Fase 2: marketplace público (catálogo, cabecera, pie y detalle).
+        'src/MarketplacePrototype.tsx',
+        'src/features/marketplace/components/CropDistribution.tsx',
+        'src/features/marketplace/components/FiltersPanel.tsx',
+        'src/features/marketplace/components/MarketplaceFooter.tsx',
+        'src/features/marketplace/components/MarketplaceShell.tsx',
+        'src/features/marketplace/components/ResultsList.tsx',
+        'src/components/ui/PropertyDetailModal.tsx',
       ],
       exclude: [
         'src/**/*.test.*',

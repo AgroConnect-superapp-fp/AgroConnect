@@ -1,13 +1,40 @@
 // @vitest-environment jsdom
 import type { Product } from '@agroconnect/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from './auth/context/authContext';
 import MarketplacePrototype from './MarketplacePrototype';
 import { MOCK_PROPERTIES } from './data/mockProperties';
 import { queryKeys } from './shared/api/queryKeys';
-import type { Property } from './types/property';
+import type { Property, PropertyImage } from './types/property';
+
+// La subida real a Cloudinary necesita decodificar imágenes y XHR, algo que
+// jsdom no hace: solo se sustituye el selector de archivos. El PATCH al
+// producto y el resto del flujo son reales, con `fetch` simulado.
+vi.mock('./components/ui/ImageUpload', () => ({
+  ImageUpload: ({
+    onImagesUploaded,
+  }: {
+    onImagesUploaded?: (images: PropertyImage[]) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onImagesUploaded?.([{ publicId: 'agroconnect/nueva', alt: 'Foto nueva' }])
+      }
+    >
+      Simular subida
+    </button>
+  ),
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -102,6 +129,14 @@ function renderMarketplace(
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+  );
   // En móvil el mapa espera a que la persona lo pida: no se carga Leaflet.
   vi.stubGlobal(
     'matchMedia',
@@ -148,6 +183,89 @@ describe('MarketplacePrototype con la API disponible', () => {
     expect(screen.queryByTestId('catalog-notice-saved')).not.toBeInTheDocument();
     expect(screen.queryByText(MOCK_PROPERTIES[0]!.name)).not.toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/products');
+  });
+});
+
+describe('MarketplacePrototype: carga y detalle', () => {
+  it('mientras llega el catálogo muestra esqueletos y luego los datos', async () => {
+    let release: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        })
+    );
+
+    renderMarketplace();
+
+    expect(screen.getByText('Cargando mapa y propiedades')).toBeInTheDocument();
+    expect(screen.queryByText('Finca El Cedro')).not.toBeInTheDocument();
+
+    release(envelope([apiProduct()]));
+
+    expect((await screen.findAllByText('Finca El Cedro')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Cargando mapa y propiedades')).not.toBeInTheDocument();
+  });
+
+  it('abre el detalle de una finca y lo cierra con Escape', async () => {
+    fetchMock.mockImplementation(async () => envelope([apiProduct()]));
+    renderMarketplace();
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Ver Detalles y Fotos' }))[0]!
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByRole('heading', { name: 'Finca El Cedro' })
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('una foto nueva guardada por el productor actualiza la tarjeta y la caché', async () => {
+    const original = apiProduct({
+      images: [{ publicId: 'agroconnect/foto-1', alt: 'Foto 1' }],
+    });
+    fetchMock.mockImplementationOnce(async () => envelope([original]));
+    const client = renderMarketplace(
+      createAuth({
+        status: 'authenticated',
+        usuario: {
+          id: 'productor-1',
+          nombre: 'Marta Gómez',
+          correo: 'marta@example.com',
+          rol: 'productor',
+          estado: 'ACTIVO',
+          verificado: true,
+          fechaRegistro: '2026-01-01T00:00:00.000Z',
+        },
+      })
+    );
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Ver Detalles y Fotos' }))[0]!
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(screen.queryByText('📷 2 fotos')).not.toBeInTheDocument();
+
+    fetchMock.mockImplementationOnce(async () =>
+      envelope({
+        ...original,
+        images: [
+          ...(original.images ?? []),
+          { publicId: 'agroconnect/nueva', alt: 'Foto nueva' },
+        ],
+      })
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simular subida' }));
+
+    expect(await screen.findByText('📷 2 fotos')).toBeInTheDocument();
+    const cached = client.getQueryData<Property[]>(queryKeys.products.list({}));
+    expect(cached?.[0]?.images).toHaveLength(2);
+    // El detalle sigue abierto con la propiedad actualizada.
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
 
