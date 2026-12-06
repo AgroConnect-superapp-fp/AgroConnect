@@ -68,6 +68,12 @@ model User {
   emailVerificationTokens EmailVerificationToken[]
   products                Product[]
 
+  /// Versión del texto de autorización de tratamiento de datos que aceptó (B12);
+  /// 'v0-sin-registro' si no se sabe.
+  consentVersion String   @default("v0-sin-registro") @map("consentimiento_version")
+  /// Instante de la aceptación (para cuentas anteriores: la fecha de registro).
+  consentAt      DateTime @default(now()) @map("consentimiento_en") @db.Timestamptz(3)
+
   @@index([roleId])
   @@map("users")
 }

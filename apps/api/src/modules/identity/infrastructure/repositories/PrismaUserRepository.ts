@@ -101,6 +101,10 @@ export class PrismaUserRepository implements UserRepository {
             passwordHash: data.user.passwordHash,
             roleId: data.user.roleId,
             acceptsDataProcessing: data.user.acceptsDataProcessing,
+            // Sin versión, la base aplica 'v0-sin-registro' y la fecha de creación.
+            ...(data.user.consentVersion
+              ? { consentVersion: data.user.consentVersion, consentAt: new Date() }
+              : {}),
           },
           include: { role: true },
         });
