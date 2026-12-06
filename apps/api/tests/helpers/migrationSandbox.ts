@@ -86,9 +86,14 @@ export class MigrationSandbox {
     if (this.applied.has(name)) {
       return;
     }
+    await this.reapply(name);
+    this.applied.add(name);
+  }
+
+  /** Vuelve a ejecutar el SQL de una migración (para comprobar que se puede repetir). */
+  async reapply(name: string): Promise<void> {
     const sql = readFileSync(path.join(MIGRATIONS_DIR, name, 'migration.sql'), 'utf8');
     await this.client.query(sql);
-    this.applied.add(name);
   }
 
   /** Aplica todas las migraciones que falten. */

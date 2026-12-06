@@ -194,6 +194,11 @@ model Product {
   @@index([createdAt])
   @@index([producerId])
   @@index([moderationStatus])
+  // Búsqueda `ILIKE '%x%'` (pg_trgm): migración add_product_search_trigram_indexes.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_name_trgm_idx")
+  @@index([owner(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_owner_trgm_idx")
+  @@index([municipality(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_municipality_trgm_idx")
+  @@index([department(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_department_trgm_idx")
   @@map("products")
 }
 
