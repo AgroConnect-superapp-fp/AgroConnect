@@ -8,7 +8,9 @@
 #
 # Cada archivo NNN_*.sql de esta carpeta prueba la actualización con el mismo
 # número. Corre dentro de una transacción con ROLLBACK y usa datos ficticios.
-# Una prueba cuenta como superada si no imprime líneas FALLA ni ERROR.
+# Una prueba cuenta como superada si imprime al menos una línea OK y ninguna
+# FALLA ni ERROR: una prueba que no imprime nada (vacía, o que se cae antes de
+# comprobar) no demuestra nada y se rechaza.
 #
 # Uso, desde cualquier carpeta del repositorio:
 #   database/commercial/pruebas/ejecutar.sh                    # instalación completa y todas las pruebas
@@ -108,7 +110,12 @@ correr_prueba() {
   if [ "$ULTIMO_PSQL" -ne 0 ]; then P_ERROR=$((P_ERROR + 1)); fi
 }
 
-mostrar_fallas() { grep -E '^(FALLA|ERROR)|^psql:|^ERROR:' "$TMP/$(basename "$1" .sql).out" | cut -c1-200 | sed 's/^/      /'; }
+mostrar_fallas() {
+  grep -E '^(FALLA|ERROR)|^psql:|^ERROR:' "$TMP/$(basename "$1" .sql).out" | cut -c1-200 | sed 's/^/      /'
+  if [ "$P_OK" -eq 0 ] && [ "$P_FALLA" -eq 0 ] && [ "$P_ERROR" -eq 0 ]; then
+    echo "      la prueba no imprimió ninguna línea OK: sin comprobaciones no cuenta como superada"
+  fi
+}
 
 TOTAL_FALLAS=0
 pruebas=("$DIR"/[0-9][0-9][0-9]_*.sql)
@@ -123,7 +130,7 @@ echo "   tablas: $(psql_base -c "SELECT count(*) FROM information_schema.tables 
 
 for archivo in "${pruebas[@]}"; do
   correr_prueba "$archivo"
-  if [ "$P_FALLA" -eq 0 ] && [ "$P_ERROR" -eq 0 ]; then
+  if [ "$P_FALLA" -eq 0 ] && [ "$P_ERROR" -eq 0 ] && [ "$P_OK" -gt 0 ]; then
     printf '%-6s%s: OK %s · FALLA %s · ERROR %s\n' OK "$(basename "$archivo")" "$P_OK" "$P_FALLA" "$P_ERROR"
   else
     printf '%-6s%s: OK %s · FALLA %s · ERROR %s\n' FALLA "$(basename "$archivo")" "$P_OK" "$P_FALLA" "$P_ERROR"
@@ -214,7 +221,7 @@ if [ "$ANTES_Y_DESPUES" -eq 1 ]; then
     correr_prueba "$archivo"; D_OK=$P_OK; D_FALLA=$P_FALLA; D_ERROR=$P_ERROR
     en_rojo=0; en_verde=0
     [ $((A_FALLA + A_ERROR)) -gt 0 ] && en_rojo=1
-    [ $((D_FALLA + D_ERROR)) -eq 0 ] && en_verde=1
+    [ $((D_FALLA + D_ERROR)) -eq 0 ] && [ "$D_OK" -gt 0 ] && en_verde=1
     echo "   $(basename "$archivo" .sql)"
     printf '      sin la corrección (esquema v%s): OK %s · FALLA %s · ERROR %s  -> %s\n' "$antes_version" "$A_OK" "$A_FALLA" "$A_ERROR" "$([ "$en_rojo" -eq 1 ] && echo ROJO || echo 'SIN ROJO')"
     printf '      con la corrección (esquema v%s): OK %s · FALLA %s · ERROR %s  -> %s\n' "$despues_version" "$D_OK" "$D_FALLA" "$D_ERROR" "$([ "$en_verde" -eq 1 ] && echo VERDE || echo 'NO PASA')"
