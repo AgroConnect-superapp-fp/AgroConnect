@@ -21,9 +21,15 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      // El registro del SW no debe bloquear el primer paint (LCP).
-      injectRegister: 'script-defer',
+      // «prompt»: la versión nueva queda esperando y la app avisa «Hay una nueva
+      // versión, recarga para actualizar» (src/pwa). Con `autoUpdate` el SW se
+      // activaba solo a mitad de sesión y las pantallas diferidas de la pestaña
+      // abierta pedían chunks que el despliegue nuevo ya no tiene.
+      registerType: 'prompt',
+      // El registro lo hace `virtual:pwa-register`, importado de forma diferida
+      // por `src/pwa/usePwaUpdate.ts`: no bloquea el primer paint (LCP) ni suma
+      // al bundle de arranque.
+      injectRegister: false,
       includeAssets: [
         'favicon.svg',
         'favicon.ico',
@@ -53,6 +59,12 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // `skipWaiting: false` hace que el SW generado escuche el mensaje
+        // `SKIP_WAITING` que envía el botón «Recargar»; `clientsClaim` deja que la
+        // primera instalación controle la pestaña actual (sin esperar otra visita).
+        // generate-sw.mjs repite estos valores en el SW final.
+        skipWaiting: false,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         // El precache final lo genera scripts/generate-sw.mjs después del build;
         // Workbox no puede globear los assets en este entorno.

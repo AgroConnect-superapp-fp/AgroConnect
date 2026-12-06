@@ -66,6 +66,11 @@ async function main() {
     additionalManifestEntries,
     swDest: join(DIST, 'sw.js'),
     navigateFallback: '/index.html',
+    // Mismos valores que `workbox` en vite.config.ts. `skipWaiting: false` incluye
+    // el listener de `SKIP_WAITING` que dispara el botón «Recargar» de la app;
+    // `clientsClaim` hace que la primera instalación controle la pestaña actual.
+    skipWaiting: false,
+    clientsClaim: true,
     cleanupOutdatedCaches: true,
     runtimeCaching: [
       {
