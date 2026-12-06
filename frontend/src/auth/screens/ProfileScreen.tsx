@@ -328,6 +328,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps): React.ReactElemen
                 value={producer.latitud}
                 onChange={(value) => setProducer({ ...producer, latitud: value })}
                 inputMode="decimal"
+                step="any"
                 placeholder="4.6371"
               />
               <FormField
@@ -337,6 +338,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps): React.ReactElemen
                 value={producer.longitud}
                 onChange={(value) => setProducer({ ...producer, longitud: value })}
                 inputMode="decimal"
+                step="any"
                 placeholder="-75.5703"
               />
             </>

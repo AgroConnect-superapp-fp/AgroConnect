@@ -3,17 +3,16 @@ import { AuthShell } from '../components/AuthShell';
 import { Button } from '../components/Button';
 import { FormField } from '../components/FormField';
 import { useAuth } from '../context/useAuth';
-import { ApiError } from '../api/authClient';
 import {
   companySchema,
   credentialsSchema,
   transporterFormSchema,
   farmSchema,
   personalDataSchema,
-  serverDetailsToFields,
   zodErrorsToFields,
   type FieldErrors,
 } from '../schemas/authSchemas';
+import { resolveRegisterError } from '../schemas/registerErrors';
 import { COMPANY_TYPES, VEHICLE_TYPES, type CompanyType } from '@agroconnect/contracts';
 import { getRoleOption, type RoleName } from '../types';
 
@@ -78,12 +77,6 @@ export function RegisterScreen({
   const requiresFarm = role === 'productor';
   const requiresCompany = role === 'comprador_b2b';
   const requiresTransporter = role === 'transportista';
-
-  function normalizeErrors(errors: FieldErrors): FieldErrors {
-    return Object.fromEntries(
-      Object.entries(errors).map(([key, message]) => [key.replace(/\./g, '-'), message])
-    );
-  }
 
   function handleNextFromPersonal(): void {
     setGeneralError(null);
@@ -203,26 +196,15 @@ export function RegisterScreen({
       });
       setRegistered(true);
     } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.code === 'EMAIL_ALREADY_EXISTS') {
-          setFieldErrors({ correo: error.message });
-          setStep(1);
-        } else if (error.code === 'DOCUMENT_ALREADY_EXISTS') {
-          setFieldErrors({ documento: error.message });
-          setStep(1);
-        } else if (error.code === 'PHONE_ALREADY_EXISTS') {
-          setFieldErrors({ celular: error.message });
-          setStep(1);
-        } else if (error.code === 'VALIDATION_ERROR' && error.details) {
-          setFieldErrors(normalizeErrors(serverDetailsToFields(error.details)));
-          setGeneralError('Revisa los campos marcados e intenta de nuevo.');
-        } else if (error.code === 'RATE_LIMITED') {
-          setGeneralError('Demasiados intentos. Espera unos minutos e intenta de nuevo.');
-        } else {
-          setGeneralError(error.message);
-        }
-      } else {
-        setGeneralError('Ocurrió un error inesperado. Intenta de nuevo.');
+      // Cada código del API vuelve al paso donde está el campo (NIT y placa en
+      // el paso 2, correo, documento y celular en el 1) y no solo al último.
+      const resolution = resolveRegisterError(error, { role });
+
+      setFieldErrors(resolution.fieldErrors);
+      setGeneralError(resolution.generalError);
+
+      if (resolution.step !== undefined) {
+        setStep(resolution.step);
       }
     } finally {
       setSubmitting(false);

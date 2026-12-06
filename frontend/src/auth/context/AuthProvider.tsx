@@ -1,66 +1,98 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useState,
+  type ReactNode,
+} from 'react';
 import { queryClient } from '../../shared/api/queryClient';
 import { authApi } from '../api/authClient';
-import type { AuthSession, LoginPayload, PublicUser, RegisterPayload } from '../types';
+import {
+  clearSessionHint,
+  hasSessionHint,
+  markSessionHint,
+} from '../session/sessionHint';
+import { createSessionRestorer } from '../session/sessionRestorer';
+import type { LoginPayload, RegisterPayload } from '../types';
 import { AuthContext } from './authContext';
+import { DEMO_USER_ID, authReducer, createInitialAuthState } from './authReducer';
 
-const DEMO_USER_ID = 'demo-visitante';
+/**
+ * Tiempo máximo de cada intento de confirmar la sesión. Un arranque en frío de
+ * Render puede tardar casi un minuto: los reintentos con retroceso cubren ese
+ * margen sin dejar una petición colgada para siempre.
+ */
+const RESTORE_ATTEMPT_TIMEOUT_MS = 20_000;
 
 export function AuthProvider({ children }: { children: ReactNode }): React.ReactElement {
-  // La sesión se restaura con un refresh silencioso contra la cookie httpOnly:
-  // el JavaScript no puede leerla, así que no existe inicialización síncrona
-  // posible. Mientras resuelve, el estado es 'loading' (App muestra un spinner).
-  const [status, setStatus] = useState<'loading' | 'anonymous' | 'authenticated'>(
-    'loading'
-  );
-  const [usuario, setUsuario] = useState<PublicUser | null>(null);
-  const [restored, setRestored] = useState(false);
   // Cookie-only puro: NINGÚN token vive en JavaScript. apps/api emite las
   // cookies httpOnly `access_token` (corta vida) y `refresh_token` (7 días),
   // y el navegador las adjunta a cada request vía `credentials: 'include'`.
   // Guardar el access token en memoria duplicaría la cookie y reabriría la
   // vía de lectura por XSS que esta migración cierra.
+  //
+  // La cookie no se puede leer desde JavaScript, así que el cliente se apoya en
+  // una «pista de sesión» no sensible (ver `sessionHint`): sin pista el
+  // visitante es anónimo desde el primer render y NO se llama a refresh (C3).
+  // Con pista, el estado es `loading` hasta confirmar la sesión con el servidor.
+  const [restoring] = useState(hasSessionHint);
+  const [state, dispatch] = useReducer(authReducer, restoring, createInitialAuthState);
 
-  // Refresh silencioso serializado: en StrictMode el provider monta dos veces
-  // y dos renovaciones concurrentes con la misma cookie rotarían el token dos
-  // veces (la segunda fallaría porque la primera ya revocó el anterior). La
-  // promesa compartida garantiza UNA sola renovación por ciclo de montaje.
-  const refreshInFlight = useRef<Promise<void> | null>(null);
-
-  const applySession = useCallback(
-    (session: AuthSession, options?: { restored?: boolean }) => {
-      setUsuario(session.usuario);
-      setStatus('authenticated');
-      // Solo el refresh silencioso al arrancar marca `restored`: login y demo
-      // tienen su propia navegación y no deben rebotar a /panel.
-      setRestored(options?.restored ?? false);
-    },
-    []
+  // Un fallo de red o un 5xx NO degrada a anónimo (C4): el restaurador deja la
+  // sesión `uncertain` y reintenta con retroceso exponencial. Solo un rechazo
+  // del servidor (401/403/sin cookie) la cierra y borra la pista.
+  const [restorer] = useState(() =>
+    createSessionRestorer({
+      refresh: () => authApi.refresh(RESTORE_ATTEMPT_TIMEOUT_MS),
+      onRestored: (session) => {
+        markSessionHint();
+        dispatch({ type: 'session-restored', session });
+      },
+      onRejected: () => {
+        clearSessionHint();
+        dispatch({ type: 'restore-rejected' });
+      },
+      onUncertain: () => dispatch({ type: 'restore-uncertain' }),
+    })
   );
 
+  // StrictMode monta dos veces (start, stop, start): el restaurador garantiza
+  // UNA sola petición de refresh. Dos renovaciones concurrentes con la misma
+  // cookie rotarían el token dos veces y la segunda fallaría.
   useEffect(() => {
-    if (refreshInFlight.current) {
+    if (restoring) {
+      restorer.start();
+    }
+
+    return () => restorer.stop();
+  }, [restoring, restorer]);
+
+  // Al volver la conexión no tiene sentido esperar el resto del retroceso.
+  const uncertain = state.status === 'uncertain';
+  useEffect(() => {
+    if (!uncertain) {
       return;
     }
 
-    refreshInFlight.current = authApi
-      .refresh()
-      .then((session) => applySession(session, { restored: true }))
-      .catch(() => {
-        // Sin cookie válida no hay sesión: queda anónimo.
-        setStatus('anonymous');
-      })
-      .finally(() => {
-        refreshInFlight.current = null;
-      });
-  }, [applySession]);
+    const retry = (): void => restorer.retryNow();
+    window.addEventListener('online', retry);
+
+    return () => window.removeEventListener('online', retry);
+  }, [uncertain, restorer]);
+
+  const isDemo = state.usuario?.id === DEMO_USER_ID;
 
   const login = useCallback(
     async (payload: LoginPayload) => {
       const session = await authApi.login(payload);
-      applySession(session);
+      // La sesión nueva manda: un resultado tardío de la restauración no debe
+      // pisarla ni borrar la pista recién escrita.
+      restorer.stop();
+      markSessionHint();
+      dispatch({ type: 'session-started', session });
     },
-    [applySession]
+    [restorer]
   );
 
   const register = useCallback(async (payload: RegisterPayload) => {
@@ -69,42 +101,46 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     await authApi.register(payload);
   }, []);
 
-  const isDemo = usuario?.id === DEMO_USER_ID;
-
   const loginDemo = useCallback(() => {
     // Nunca se reemplaza una sesión real por la demo: la cookie httpOnly
     // seguiría viva y el logout posterior podría no revocarla.
-    if (status === 'authenticated' && !isDemo) {
+    if (state.status === 'authenticated' && !isDemo) {
       return;
     }
 
-    // Sesión demo SOLO en memoria: no toca la API ni persiste nada.
-    applySession({
-      usuario: {
-        id: DEMO_USER_ID,
-        nombre: 'Visitante Demo',
-        correo: 'demo@agroconnect.local',
-        rol: 'comprador_b2c',
-        estado: 'ACTIVO',
-        verificado: true,
-        fechaRegistro: new Date().toISOString(),
+    // Sesión demo SOLO en memoria: no toca la API, no escribe la pista y no
+    // persiste nada.
+    restorer.stop();
+    dispatch({
+      type: 'session-started',
+      session: {
+        usuario: {
+          id: DEMO_USER_ID,
+          nombre: 'Visitante Demo',
+          correo: 'demo@agroconnect.local',
+          rol: 'comprador_b2c',
+          estado: 'ACTIVO',
+          verificado: true,
+          fechaRegistro: new Date().toISOString(),
+        },
       },
     });
-  }, [applySession, status, isDemo]);
+  }, [restorer, state.status, isDemo]);
+
+  const endSession = useCallback(() => {
+    restorer.stop();
+    clearSessionHint();
+    // Sin esto, el perfil o las parcelas del usuario anterior quedarían en
+    // caché y podrían mostrarse a la siguiente sesión en la misma pestaña.
+    queryClient.clear();
+    dispatch({ type: 'signed-out' });
+  }, [restorer]);
 
   useEffect(() => {
-    const handleExpired = (): void => {
-      // Sin esto, el perfil o las parcelas del usuario anterior quedarían en
-      // caché y podrían mostrarse a la siguiente sesión en la misma pestaña.
-      queryClient.clear();
-      setUsuario(null);
-      setStatus('anonymous');
-      setRestored(false);
-    };
+    window.addEventListener('agroconnect:session-expired', endSession);
 
-    window.addEventListener('agroconnect:session-expired', handleExpired);
-    return () => window.removeEventListener('agroconnect:session-expired', handleExpired);
-  }, []);
+    return () => window.removeEventListener('agroconnect:session-expired', endSession);
+  }, [endSession]);
 
   const logout = useCallback(async () => {
     if (isDemo) {
@@ -112,27 +148,42 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       // esta sesión: se intenta revocar en el servidor y, pase lo que pase, se
       // limpia el estado local (la demo no tiene sesión que conservar).
       await authApi.logout().catch(() => undefined);
-      queryClient.clear();
-
-      setUsuario(null);
-      setStatus('anonymous');
-      setRestored(false);
+      endSession();
       return;
     }
 
-    // Sesión real: si el servidor falla, NO limpiamos el estado local porque
-    // la cookie httpOnly seguiría viva y un reload volvería a autenticar.
+    // Sesión real: si el servidor falla, NO limpiamos el estado local ni la
+    // pista porque la cookie httpOnly seguiría viva y un reload volvería a
+    // autenticar.
     await authApi.logout();
-    queryClient.clear();
+    endSession();
+  }, [isDemo, endSession]);
 
-    setUsuario(null);
-    setStatus('anonymous');
-    setRestored(false);
-  }, [isDemo]);
+  const retrySession = useCallback(() => restorer.retryNow(), [restorer]);
 
   const value = useMemo(
-    () => ({ status, restored, isDemo, usuario, login, register, loginDemo, logout }),
-    [status, restored, isDemo, usuario, login, register, loginDemo, logout]
+    () => ({
+      status: state.status,
+      restored: state.restored,
+      isDemo,
+      usuario: state.usuario,
+      login,
+      register,
+      loginDemo,
+      logout,
+      retrySession,
+    }),
+    [
+      state.status,
+      state.restored,
+      state.usuario,
+      isDemo,
+      login,
+      register,
+      loginDemo,
+      logout,
+      retrySession,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

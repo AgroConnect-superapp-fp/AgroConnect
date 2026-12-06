@@ -193,13 +193,12 @@ export function VerifyRoute(): React.ReactElement {
   const navigate = useNavigate();
   const token = useUrlToken();
 
-  if (!token) {
-    return <Navigate to="/login" replace />;
-  }
-
+  // Sin token no hay nada que confirmar, pero redirigir en silencio al login
+  // deja sin salida a quien perdió el correo (hallazgo C2): la pantalla ofrece
+  // pedir un enlace nuevo.
   return (
     <VerifyEmailScreen
-      token={token}
+      token={token || null}
       onSuccess={() => navigate('/login', { replace: true })}
       onRequestNewLink={() => navigate('/login', { replace: true })}
     />

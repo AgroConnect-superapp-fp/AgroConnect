@@ -109,6 +109,10 @@ test.describe('Registro y autenticación de usuarios', () => {
     await page.getByTestId('dashboard-profile').click();
     await expect(page.getByTestId('profile-productor-nombre')).toHaveValue('El Mirador');
     await page.getByTestId('profile-productor-nombre').fill('El Mirador Renovado');
+    // Coordenadas con decimales: sin `step="any"` la validación nativa del
+    // navegador bloquea el envío del formulario (hallazgo C1).
+    await page.getByTestId('profile-productor-latitud').fill('4.6371');
+    await page.getByTestId('profile-productor-longitud').fill('-75.5703');
     await page.getByTestId('profile-save').click();
     await expect(page.getByTestId('profile-success')).toHaveText(
       'Perfil actualizado correctamente.'

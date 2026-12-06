@@ -1,7 +1,8 @@
 import { createContext } from 'react';
 import type { LoginPayload, PublicUser, RegisterPayload } from '../types';
+import type { AuthStatus } from './authReducer';
 
-export type AuthStatus = 'loading' | 'anonymous' | 'authenticated';
+export type { AuthStatus } from './authReducer';
 
 export interface AuthContextValue {
   status: AuthStatus;
@@ -14,6 +15,11 @@ export interface AuthContextValue {
   register: (payload: RegisterPayload) => Promise<void>;
   loginDemo: () => void;
   logout: () => Promise<void>;
+  /**
+   * Reintenta ya la confirmación de la sesión, sin esperar el retroceso. Solo
+   * tiene efecto mientras el estado es `uncertain`.
+   */
+  retrySession: () => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

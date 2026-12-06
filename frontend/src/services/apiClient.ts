@@ -1,3 +1,6 @@
+import { classifyRefreshStatus } from '../auth/session/refreshPolicy';
+import { clearSessionHint, hasSessionHint } from '../auth/session/sessionHint';
+
 /**
  * Cliente HTTP compartido del frontend.
  *
@@ -50,11 +53,13 @@ function isFailure<T>(body: ApiBody<T>): body is ApiFailureBody {
 /**
  * Resultado de renovar la cookie de acceso:
  * - `refreshed`: hay sesión nueva y la petición original puede reintentarse.
- * - `rejected`: el servidor rechazó la cookie (401/403); la sesión terminó.
- * - `unavailable`: no se pudo consultar (red, timeout, 5xx); la cookie puede
+ * - `rejected`: el servidor respondió que no hay sesión que renovar (cookie
+ *   vencida, revocada o ausente: 401, 403, 400, 422); la sesión terminó.
+ * - `unavailable`: no se pudo consultar (red, timeout, 429, 5xx); la cookie puede
  *   seguir siendo válida y NO debe anunciarse una sesión expirada.
+ * - `no-session`: no hay pista de sesión, así que ni se intenta la renovación.
  */
-type RefreshOutcome = 'refreshed' | 'rejected' | 'unavailable';
+type RefreshOutcome = 'refreshed' | 'rejected' | 'unavailable' | 'no-session';
 
 let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
@@ -62,8 +67,16 @@ let refreshInFlight: Promise<RefreshOutcome> | null = null;
  * Renueva la cookie de acceso una sola vez aunque varias peticiones reciban
  * 401 al mismo tiempo. El refresh token viaja en la cookie httpOnly; el
  * navegador la adjunta y la rota, sin que JavaScript lea ningún token.
+ *
+ * Sin pista de sesión (C3) no se llama al servidor: un visitante anónimo o la
+ * sesión demo no tienen cookie y el API respondería 422 gastando el límite de
+ * intentos de la IP.
  */
 async function refreshAccessToken(): Promise<RefreshOutcome> {
+  if (!hasSessionHint()) {
+    return 'no-session';
+  }
+
   if (!refreshInFlight) {
     refreshInFlight = fetch(`${API_URL}/api/v1/auth/refresh`, {
       method: 'POST',
@@ -73,8 +86,7 @@ async function refreshAccessToken(): Promise<RefreshOutcome> {
     })
       .then((response): RefreshOutcome => {
         if (response.ok) return 'refreshed';
-        if (response.status === 401 || response.status === 403) return 'rejected';
-        return 'unavailable';
+        return classifyRefreshStatus(response.status);
       })
       .catch((): RefreshOutcome => 'unavailable')
       .finally(() => {
@@ -126,10 +138,14 @@ export async function apiRequest<T>(
       const outcome = await refreshAccessToken();
       if (outcome === 'refreshed') {
         response = await fetch(`${API_URL}${path}`, requestInit);
-      } else if (outcome === 'rejected' && typeof window !== 'undefined') {
+      } else if (outcome === 'rejected') {
         // Solo un rechazo explícito del servidor cierra la sesión local. Si la
         // red falló, el 401 original se propaga sin borrar la sesión.
-        window.dispatchEvent(new Event('agroconnect:session-expired'));
+        clearSessionHint();
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('agroconnect:session-expired'));
+        }
       }
     }
   } catch (error) {
