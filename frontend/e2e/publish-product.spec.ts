@@ -112,8 +112,12 @@ test('un productor publica una cosecha con una imagen', async ({ page }) => {
   await page.getByTestId('publish-name').fill(productName);
   await page.getByTestId('publish-department').fill('Quindío');
   await page.getByTestId('publish-municipality').fill('Salento');
-  await page.getByTestId('publish-area').fill('8.5');
+  // Coma decimal, como se escribe en Colombia (hallazgo C1); la ubicación ya no
+  // viene precargada, así que también se escribe (hallazgo C7).
+  await page.getByTestId('publish-area').fill('8,5');
   await page.getByTestId('publish-productivity').fill('91');
+  await page.getByTestId('publish-lat').fill('4,5339');
+  await page.getByTestId('publish-lng').fill('-75,6811');
   await page.getByTestId('publish-contact').fill('+57 300 111 22 33');
   await page
     .getByTestId('publish-description')
