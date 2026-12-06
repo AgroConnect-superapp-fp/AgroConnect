@@ -19,3 +19,6 @@ docs/matriz_trazabilidad_*.csv -text whitespace=cr-at-eol
 *.prisma -text
 *.css -text
 *.html -text
+# Los scripts de shell conservan LF en cualquier sistema: con CRLF, bash falla
+# al leer el shebang y los comandos (p. ej. `set -eu`) dentro de Docker.
+*.sh text eol=lf

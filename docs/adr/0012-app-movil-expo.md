@@ -4,6 +4,7 @@
 - **Fecha**: 2026-10-22
 - **Decisores**: Equipo AgroConnect
 - **Relacionado**: ADR-001 (Flutter, planificado), ADR-004, ADR-006 (UUID + LWW offline), ADR-011, ADR-015
+- **Nota de estado (2026-12-05)**: ADR-030 §4 reemplaza el *Last-Write-Wins* de ADR-006 por la versión del servidor (`sync_version`) y por movimientos idempotentes de inventario. El UUID local sigue vigente; donde este ADR menciona LWW, rige ADR-030 §4.
 
 ## Contexto y problema
 

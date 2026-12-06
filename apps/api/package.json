@@ -2,7 +2,7 @@
   "name": "@agroconnect/api",
   "version": "1.1.2",
   "private": true,
-  "description": "API AgroConnect sobre NestJS 11 (ADR-009) — migración progresiva del backend Express legacy (Strangler Fig)",
+  "description": "API AgroConnect sobre NestJS 11 (ADR-009): monolito modular con Clean Architecture",
   "main": "dist/main.js",
   "engines": {
     "node": ">=24"

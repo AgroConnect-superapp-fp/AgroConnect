@@ -34,8 +34,9 @@ hábiles** y plan de mitigación para los reportes válidos.
   versionan los `.env.example` sin valores reales.
 - **Dependencias vigiladas**: `npm audit` corre en cada push del CI y Dependabot
   propone actualizaciones semanales.
-- **Autenticación**: JWT de acceso corto + refresh con rotación, bcrypt (12
-  rondas) y rate limiting en los endpoints de autenticación.
+- **Autenticación**: JWT de acceso corto + refresh con rotación, contraseñas con
+  Argon2id (los hashes bcrypt antiguos se verifican y se migran a Argon2id al
+  iniciar sesión) y rate limiting en los endpoints de autenticación.
 - **Frontend**: Helmet en el API, validación Zod compartida y mensajes de error
   que nunca exponen stack traces.
 

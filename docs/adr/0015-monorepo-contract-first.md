@@ -4,6 +4,7 @@
 - **Fecha**: 2026-10-22
 - **Decisores**: Equipo AgroConnect
 - **Relacionado**: ADR-009, ADR-011, ADR-012, ADR-014
+- **Nota de estado (2026-12-05)**: el directorio `backend/` que este ADR conserva se retiró el 2026-11-02 (PR #80, ver [ADR-016](0016-pendientes-post-cutover.md)). Hoy el monorepo contiene `apps/api`, `frontend`, `packages/contracts` y `packages/config`.
 
 ## Contexto y problema
 

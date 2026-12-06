@@ -7,17 +7,17 @@ Herramientas de auditoría, trazabilidad y verificación. Se versionan desde el
 |---|---|---|
 | `security-audit.mjs` | Gate de seguridad: bloquea critical y high fuera de la allowlist (las moderate/low solo se reportan) | `node scripts/security-audit.mjs api` |
 | `diagnose-production.mjs` | Diagnóstico de producción: Vercel, liveness, readiness, CORS, CSRF, login y DNS de Supabase | `npm run diagnose:prod` |
-| `notion-add-jira-note.mjs` | Inserta la nota de Jira suspendido en el root de Notion | `node scripts/notion-add-jira-note.mjs` (requiere `NOTION_AGROCONNECT_TOKEN`) |
+| `notion-add-jira-note.mjs` | Insertó en el root de Notion la nota del 2026-11-02 sobre Jira suspendido. Ya no aplica: Jira está operativo y el script volvería a escribir esa nota | solo histórico; no ejecutar |
 | `build_traceability_matrix.py` | Genera las matrices RF↔CU↔HU | `python3 scripts/build_traceability_matrix.py` |
 | `normalize_moscow.py` | Normaliza prioridades MoSCoW en Notion | requiere `NOTION_AGROCONNECT_TOKEN` |
 | `update_notion_modules.py` | Sincroniza los 17 módulos con Notion | requiere `NOTION_AGROCONNECT_TOKEN` |
 | `notion_cleanup.py` | Limpieza de páginas/duplicados en Notion | requiere `NOTION_AGROCONNECT_TOKEN` |
-| `jira_client.py` | Cliente mínimo de Jira (estado actual: sitio suspendido) | requiere `JIRA_*` |
+| `jira_client.py` | Cliente mínimo de Jira Cloud (API v3: búsqueda JQL y lectura de incidencias) | requiere `JIRA_*` |
 | `fix-property-images.sql` | Curación de imágenes del marketplace (PT-EVD-01) | `psql "$DATABASE_URL" -f ...` |
 | `audit-admin-users.sql` | Revisa cuentas administradoras creadas en la ventana expuesta | `psql "$DATABASE_URL" -f ...` |
 | `verify-supabase-rls.sql` | Verifica RLS y privilegios en Supabase | `psql "$SUPABASE_DATABASE_URL" -f ...` |
 | `adapt-identity-use-cases.mjs` | Adaptación puntual de casos de uso (migración) | solo histórico |
-| `evidence-session.mjs` | Evidencia de sesión para SENA | ver cabecera del script |
+| `evidence-session.mjs` | Evidencia de la sesión por cookies. **Obsoleto:** no verifica el correo (el login responde 403 hasta verificarlo) ni envía `X-Requested-With` (el API lo rechaza con 403) | no usar |
 
 ## Reglas
 

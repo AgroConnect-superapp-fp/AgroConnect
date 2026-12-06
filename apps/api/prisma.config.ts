@@ -5,10 +5,10 @@ import { buildPrismaDatabaseUrl } from './prisma/databaseUrl';
 /**
  * Configuración de Prisma 7 para @agroconnect/api.
  *
- * El esquema es ÚNICO para todo el monorepo: `apps/api/prisma/schema.prisma`
- * es un enlace simbólico al esquema del backend legacy
- * (`apps/api/prisma/schema.prisma`). Así no se duplican modelos y cada
- * aplicación genera su propio cliente en su propio `src/generated`.
+ * El esquema es ÚNICO para todo el monorepo y vive en
+ * `apps/api/prisma/schema.prisma`; el cliente se genera en `src/generated`
+ * (opción `output` del generador). El backend legacy que compartía este
+ * esquema se retiró el 2026-11-02.
  *
  * `prisma generate` NO abre conexión con la base de datos, por eso se usa una
  * URL de reserva cuando DATABASE_URL no está definida (instalaciones en CI).

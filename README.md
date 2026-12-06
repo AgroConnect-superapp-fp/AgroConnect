@@ -114,7 +114,7 @@ Reglas clave del diseño:
 | Capa         | Tecnologías                                                                                                       |
 | ------------ | ----------------------------------------------------------------------------------------------------------------- |
 | Frontend     | React 19 + Vite 8 + TypeScript 6 (strict) + Tailwind CSS 4 + Leaflet 1.9 (OpenStreetMap) + PWA (vite-plugin-pwa)  |
-| Backend      | Node.js 24 + NestJS 11 + Prisma 7 + TypeScript 6 (strict) + Zod                                                   |
+| Backend      | Node.js 24 + NestJS 11 + Prisma 7 + TypeScript 5.9 (strict) + Zod                                                 |
 | Persistencia | PostgreSQL 16 + PostGIS 3.4 + Prisma 7 (driver adapter `@prisma/adapter-pg`)                                      |
 | Seguridad    | JWT + refresh tokens rotativos, Argon2id (bcrypt como fallback), Helmet, rate limiting, Pino con redacción de PII |
 | Pruebas      | Jest 30 + Supertest (backend) · Vitest (frontend unitarias) · Playwright (E2E)                                    |
@@ -148,7 +148,7 @@ API `/api/v1/auth` con flujo completo de registro, autenticación y seguridad de
 
 | Método | Ruta                   | Propósito                                                                        |
 | ------ | ---------------------- | -------------------------------------------------------------------------------- |
-| POST   | `/register`            | Registro multi-rol (productor, comprador, empresa, transportista, administrador) |
+| POST   | `/register`            | Registro multi-rol (productor, comprador, empresa, transportista)                |
 | POST   | `/login`               | Autenticación con JWT                                                            |
 | POST   | `/refresh`             | Renovación con rotación de refresh token                                         |
 | POST   | `/logout`              | Revocación del refresh token                                                     |
@@ -172,7 +172,7 @@ Características: contraseñas con **Argon2id** (bcrypt legacy con rehash transp
 
 ### M16 — Base geoespacial
 
-- Parcelas almacenadas como `geography(Point, 4326)` con índice GiST y búsqueda por radio con `ST_DWithin` en `/api/v1/plots/nearby`.
+- Parcelas almacenadas como polígono `geometry(Polygon, 4326)`; un trigger de PostGIS deriva el centroide (`geography(Point, 4326)`) y el área. Ambas columnas tienen índice GiST y la búsqueda por radio usa `ST_DWithin` sobre el centroide en `/api/v1/plots/nearby`.
 - Frontend: mapa Leaflet + OpenStreetMap con 4 capas base (OSM, satélite Esri, topográfico, CartoDB), clustering de fincas, heatmap de productividad y herramientas de dibujo de parcelas.
 
 ### M03 — Marketplace sobre API propia y PWA
@@ -190,7 +190,7 @@ Características: contraseñas con **Argon2id** (bcrypt legacy con rehash transp
 
 ### Calidad
 
-- 462 pruebas backend (NestJS; 91.89 % líneas / 80.42 % ramas) · 155 pruebas unitarias de frontend (Vitest; 92.77 % líneas / 80.31 % ramas de lógica crítica; cobertura global de `src` 32,34 %, pendiente) · 18 pruebas E2E (Playwright: autenticación real, modo demo, marketplace, mapa móvil, publicación, perfiles, imágenes y accesibilidad axe).
+- 462 pruebas backend (NestJS; 91.89 % líneas / 80.17 % ramas) · 155 pruebas unitarias de frontend (Vitest; 93.19 % líneas / 80.85 % ramas de lógica crítica; cobertura global de `src` 32,34 %, pendiente) · 18 pruebas E2E (Playwright: autenticación real, modo demo, marketplace, mapa móvil, publicación, perfiles, imágenes y accesibilidad axe).
 
 ---
 
@@ -233,7 +233,7 @@ npm run dev                   # http://localhost:5173
 ### Pruebas
 
 ```bash
-cd apps/api && npm test -- --coverage   # unitarias + integración (91.89 % líneas / 80.50 % ramas)
+cd apps/api && npm test -- --coverage   # unitarias + integración (91.89 % líneas / 80.17 % ramas)
 cd frontend && npm run test:unit       # unitarias (Vitest)
 cd frontend && npm run test:e2e        # E2E (levanta API y web)
 ```
@@ -246,7 +246,7 @@ cd frontend && npm run test:e2e        # E2E (levanta API y web)
 - **Proyecto:** `agro-connect/agroconnectpreview` · **Root Directory:** `frontend` · Node 24.x
 - **Variables de entorno (Production/Preview):** `VITE_API_URL`, `VITE_CLOUDINARY_CLOUD_NAME`. La subida se firma en la API; no se expone ningún secreto.
 
-> **Nota de infraestructura (plan Hobby):** Vercel no permite conectar repositorios privados de organizaciones sin plan Pro, por lo que la Git Integration nativa no está activa. El job `deploy` del CI queda como respaldo automático (condicionado al scope del token) y no marca el pipeline en rojo si el token no tiene acceso.
+> **Nota de infraestructura (plan Hobby):** Vercel no permite conectar repositorios privados de organizaciones sin plan Pro, por lo que la Git Integration nativa no está activa. El job `deploy` del CI es el respaldo automático y es *fail-closed*: si falta `VERCEL_TOKEN` o el token no tiene acceso al proyecto, el pipeline falla en lugar de omitir el despliegue.
 
 **Acceso de demostración:** el botón **«🚀 Explorar la demo (sin registro)»** del inicio permite entrar al mercado sin cuenta. El **registro e inicio de sesión reales están bloqueados temporalmente** porque la base PostgreSQL de la API no está disponible; la recuperación está documentada en `docs/runbook-recuperacion-supabase.md`. En local requieren una base PostgreSQL operativa y ejecutar el backend.
 
@@ -263,7 +263,7 @@ npx vercel deploy --prod --yes --archive=tgz
 El backend NestJS (`apps/api`) + Prisma + PostgreSQL se despliega como **Web Service en Render** (plan free) con el Blueprint `render.yaml` de la raíz (Infraestructura como Código).
 
 - **URL del servicio (producción):** https://agroconnect-api-5t7n.onrender.com — `GET /health` → 200
-- **Base de datos:** PostgreSQL administrado por la API, esquema `agroconnect` (runtime con `DATABASE_SCHEMA=agroconnect`). La instancia histórica de Supabase está `ENOTFOUND`; `/health/ready` 503 y login 500 hasta desplegar la nueva base. El marketplace ya no depende de Supabase.
+- **Base de datos:** PostgreSQL administrado por la API, esquema `agroconnect` (runtime con `DATABASE_SCHEMA=agroconnect`). La instancia histórica de Supabase está `ENOTFOUND`; `/health/ready` y el login responden 503 hasta desplegar la nueva base. El marketplace ya no depende de Supabase.
 - **Registro e inicio de sesión reales:** bloqueados mientras la base de la API no esté disponible; el modo demo y el marketplace con API propia siguen operativos.
 - En Vercel: `VITE_API_URL=https://agroconnect-api-5t7n.onrender.com` (Production).
 
@@ -297,7 +297,7 @@ bash tools/alignment-check/install-git-hook.sh   # hook pre-push: bloquea el pus
 | Entorno                     | Rol                       | Qué vive aquí                                                                            | Cuándo se toca                                        |
 | --------------------------- | ------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | **Directorio del proyecto** | Operación y código        | Código, IaC (`render.yaml`, `vercel.json`, `docker-compose.yml`), README, CHANGELOG      | Cada cambio de implementación                         |
-| **GitHub**                  | Fuente técnica del equipo | Repositorio público, releases/tags, CI (5 jobs + CodeQL), rulesets, Dependabot           | Cada push (vía PR); releases al cerrar versión        |
+| **GitHub**                  | Fuente técnica del equipo | Repositorio público, releases/tags, CI (6 jobs + CodeQL), rulesets, Dependabot           | Cada push (vía PR); releases al cerrar versión        |
 | **Obsidian**                | Conocimiento enlazado     | Notas de estudio: Estado del Proyecto, índice, guía de sustentación, dashboards Dataview | Cuando el cambio aporta contexto de estudio/operación |
 | **Notion**                  | SSOT documental SENA      | Documentos PT-* oficiales, matriz de trazabilidad, PT-OPS-01 (hub operativo)             | Cuando el cambio afecta documentación oficial         |
 

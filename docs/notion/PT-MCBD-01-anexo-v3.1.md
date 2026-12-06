@@ -71,7 +71,7 @@ Incluir la tabla de `docs/matriz-ambientes-datos.md`:
 
 - PostgreSQL 16.4, PostGIS 3.4.3, UTF8, `en_US.utf8`, `Etc/UTC` en local/test.
 - Staging y producción: “por verificar” hasta contar con evidencia.
-- Instalación limpia: 12 migraciones y extensión PostGIS.
+- Instalación limpia: 13 migraciones y extensión PostGIS.
 
 **Criterio de cierre:** una instalación limpia demuestra versión, extensiones, timezone y collation; la ficha se firma.
 
@@ -111,7 +111,7 @@ H01, H02, H03, H04, H06, H10, H11, H14, H15 (migraciones actuales) y H16.
 
 Evidencia base:
 
-- 10 modelos Prisma, 12 migraciones.
+- 11 modelos Prisma, 13 migraciones.
 - 27 restricciones, 40 índices, 0 RLS.
 - 456 pruebas API, 155 frontend, 18 E2E.
 - `docs/evidencias/sql/inventario-2026-11-26-*.txt`.

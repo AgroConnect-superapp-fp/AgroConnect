@@ -1,10 +1,10 @@
 # Guía de ejecución, uso y despliegue — AgroConnect
 
-> Documento operativo del proyecto. Estado vigente: **2026-11-03**. El frontend
-> y la API (liveness) están arriba, pero el proyecto de Supabase no resuelve en
-> DNS: `/health/ready` devuelve 503 y el login real 500. La recuperación está
-> en `docs/runbook-recuperacion-supabase.md`. Para el nuevo entorno PostgreSQL
-> propio, usa `docs/runbook-despliegue-postgres.md`.
+> Documento operativo del proyecto. El estado de producción cambia: se
+> comprueba con `npm run diagnose:prod` (solo lectura), no con este documento.
+> Si la base de datos no responde, `/health/ready` y el login devuelven 503. La
+> recuperación está en `docs/runbook-recuperacion-supabase.md`. Para el nuevo
+> entorno PostgreSQL propio, usa `docs/runbook-despliegue-postgres.md`.
 
 ## 1. Aplicación en producción
 
@@ -13,14 +13,14 @@
 - **Repo:** `AgroConnect-superapp-fp/AgroConnect` (público, organización)
 - **API:** https://agroconnect-api-5t7n.onrender.com (`GET /health` → 200)
 - **Base de datos:** PostgreSQL administrado por la API, esquema `agroconnect`.
-  **Estado 2026-11-03:** la instancia histórica de Supabase está `ENOTFOUND`;
-  pendiente desplegar la nueva base. El marketplace ya no depende de Supabase.
+  El marketplace ya no depende de Supabase. Si la base no responde,
+  `/health/ready` devuelve 503; `npm run diagnose:prod` informa el estado actual.
 
 ### Qué funciona en producción
 
 - **Acceso de demostración** («Explorar la demo»): entra al mercado sin registro.
-- **Registro e inicio de sesión:** implementados contra `apps/api` (NestJS 11),
-  pero **bloqueados** mientras Supabase no responda (login 500).
+- **Registro e inicio de sesión:** implementados contra `apps/api` (NestJS 11).
+  Dependen de la base de datos: si no responde, el API devuelve 503.
 - **Sesión cookie-only:** access y refresh en cookies `httpOnly`; el cuerpo de
   auth solo devuelve `usuario`.
 - Marketplace (mapa Leaflet + productores destacados) con datos de
@@ -117,8 +117,18 @@ Variables clave del frontend (`frontend/.env.local`):
 - Variables: `VITE_API_URL` y `VITE_CLOUDINARY_*` en **Production** y
   **Preview** (Preview debe apuntar al API de staging o al mismo API si no hay
   staging).
-- Cabeceras: CSP, XFO, XCTO, Referrer-Policy, Permissions-Policy y HSTS en
-  ambos `vercel.json` (raíz y `frontend/`).
+- Cabeceras: CSP, XFO, XCTO, Referrer-Policy, Permissions-Policy y HSTS, con el
+  mismo bloque `/(.*)` en `vercel.json` (raíz) y en `frontend/vercel.json`. Los
+  dos archivos **no son idénticos**:
+  - El de la raíz supone un proyecto de Vercel con Root Directory en la raíz:
+    `installCommand` y `buildCommand` sin `cd ..` y `outputDirectory`
+    `frontend/dist`. El de `frontend/` supone Root Directory `frontend`
+    (`cd ..` y `outputDirectory` `dist`).
+  - Solo `frontend/vercel.json` agrega `Referrer-Policy: no-referrer` en
+    `/reset` y `/verificar`, las pantallas que reciben un token por la URL.
+- **Pendiente:** decidir qué proyecto de Vercel está activo, dejar un solo
+  `vercel.json` y desconectar el otro. Hasta entonces, todo cambio de cabeceras
+  se aplica en ambos archivos.
 
 Despliegue manual (si el CI no lo hace). **Ejecutar siempre desde la raíz del repo**:
 
@@ -176,7 +186,7 @@ aparecer `access_token` y `refresh_token` con `HttpOnly`, `Secure` y
 | `prisma migrate deploy` con P3005 | El schema de Supabase ya tiene tablas sin historial | Usar el schema dedicado `agroconnect` y `DATABASE_SCHEMA=agroconnect` |
 | P1000 / P1001 | Contraseña/host incorrectos o placeholder sin reemplazar | Resetear la contraseña en Supabase y reconstruir la URL |
 | Cold start de ~20 s | Free tier de Render suspende por inactividad | La primera petición despierta el servicio |
-| `/health` responde 200 pero login y plots dan 500 | La sonda de liveness no comprueba la DB; Supabase puede estar pausado, con credenciales inválidas o sin el schema `agroconnect` | Revisar `/health/ready` (503 = DB caída), logs de Render por `correlationId` y el dashboard de Supabase |
+| `/health` responde 200 pero login y plots fallan (503 `SERVICE_UNAVAILABLE` si la base no responde) | La sonda de liveness no comprueba la DB; Supabase puede estar pausado, con credenciales inválidas o sin el schema `agroconnect` | Revisar `/health/ready` (503 = DB caída), logs de Render por `correlationId` y el dashboard de Supabase |
 | 403 `FORBIDDEN` en login/registro | Falta `Origin` permitido o `X-Requested-With` | Verificar `CORS_ORIGIN` y que el cliente envíe el header |
 | Cookies no se guardan en el navegador | `SameSite=None` sin `Secure`, o dominio cruzado mal configurado | Servir todo por HTTPS y revisar `Path`/`Secure` |
 | Build de Vercel no encuentra `@agroconnect/contracts` | Root Directory `frontend` sin build del monorepo, o despliegue lanzado desde `frontend` (sube solo esa carpeta) | Desplegar desde la raíz; verificar `installCommand`/`buildCommand` de `frontend/vercel.json` |
