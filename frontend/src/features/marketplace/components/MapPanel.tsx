@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
 import type { Property } from '../../../types/property';
 import { ErrorBoundary } from '../../../components/ui/ErrorBoundary';
 import { Button } from '../../../shared/ui/Button';
+import { devLog } from '../../../utils/devLog';
 import { FiltersPanel } from './FiltersPanel';
 
 const PropertyMap = lazy(() =>
@@ -27,7 +28,8 @@ function MapLoadingFallback(): React.ReactElement {
 }
 
 function handleMapError(error: Error): void {
-  console.error('[Marketplace] Error en el mapa:', error);
+  // El ErrorBoundary ya lo reporta con `reportClientError` (opt-in).
+  devLog('[Marketplace] Error en el mapa:', error);
 }
 
 const MOBILE_QUERY = '(max-width: 767px)';

@@ -93,7 +93,7 @@ function SearchControl({
             }
           })
           .catch((error) => {
-            console.warn('[AgroConnect] ⚠️ Place fetch failed:', error);
+            devLog('[AgroConnect] ⚠️ Place fetch failed:', error);
           });
       }
     };
@@ -186,7 +186,7 @@ function SearchControl({
                     }
                   })
                   .catch((error) => {
-                    console.warn('[AgroConnect] ⚠️ Place search failed:', error);
+                    devLog('[AgroConnect] ⚠️ Place search failed:', error);
                   });
               }
             };
@@ -200,7 +200,7 @@ function SearchControl({
           subtree: true,
         });
       } catch (error) {
-        console.error('[AgroConnect] ❌ Error initializing SearchControl:', error);
+        devLog('[AgroConnect] ❌ Error initializing SearchControl:', error);
       }
     };
 

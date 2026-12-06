@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Property } from '../../types/property';
+import { devLog } from '../../utils/devLog';
 import {
   clearSearchInput,
   CombinedSearchProvider,
@@ -23,6 +24,7 @@ const property: Property = {
 };
 
 vi.mock('./mapUtils', () => ({ findMarkerByCoordinates: vi.fn() }));
+vi.mock('../../utils/devLog', () => ({ devLog: vi.fn() }));
 
 const fetchMock = vi.fn();
 
@@ -93,9 +95,9 @@ describe('CombinedSearchProvider', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('mantiene las coincidencias locales si Nominatim falla', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    fetchMock.mockRejectedValue(new Error('sin red'));
+  it('mantiene las coincidencias locales si Nominatim falla y registra el fallo', async () => {
+    const failure = new Error('sin red');
+    fetchMock.mockRejectedValue(failure);
 
     const results = await new CombinedSearchProvider([property]).search({
       query: 'finca',
@@ -103,8 +105,10 @@ describe('CombinedSearchProvider', () => {
 
     expect(results).toHaveLength(1);
     expect(results[0]?.raw.type).toBe('property');
-    expect(warnSpy).toHaveBeenCalled();
-    warnSpy.mockRestore();
+    expect(devLog).toHaveBeenCalledWith(
+      expect.stringContaining('Nominatim search failed'),
+      failure
+    );
   });
 
   it('ignora la respuesta de Nominatim cuando no es OK', async () => {

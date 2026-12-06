@@ -1,6 +1,7 @@
 import type { Product, ProductsQuery, PublishProductInput } from '@agroconnect/contracts';
 import type { Property, PropertyImage } from '../types/property';
 import { apiRequest } from './apiClient';
+import { devLog } from '../utils/devLog';
 
 /**
  * Tiempo máximo para la consulta del marketplace.
@@ -63,7 +64,7 @@ export async function fetchProducts(
     );
     return products.map(toProperty);
   } catch (error) {
-    console.error('[Products API] Error:', error);
+    devLog('[Products API] Error:', error);
     // La UI debe distinguir un catálogo vacío de una API caída.
     throw error;
   }

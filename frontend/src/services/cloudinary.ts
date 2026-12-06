@@ -25,6 +25,7 @@ import { scale, fill } from '@cloudinary/url-gen/actions/resize';
 import { byRadius } from '@cloudinary/url-gen/actions/roundCorners';
 import type { UploadSignature } from '@agroconnect/contracts';
 import { apiRequest } from './apiClient';
+import { devLog } from '../utils/devLog';
 
 /**
  * Cloudinary configuration from environment variables.
@@ -341,7 +342,7 @@ export async function uploadImage({
 
       // Exponential backoff: 1s, 2s, 4s
       const backoffMs = Math.pow(2, attempt) * 1000;
-      console.warn(
+      devLog(
         `Upload attempt ${attempt + 1} failed, retrying in ${backoffMs}ms...`,
         lastError.message
       );

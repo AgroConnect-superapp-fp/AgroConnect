@@ -4,7 +4,9 @@ import type { Product } from '@agroconnect/contracts';
 vi.mock('./apiClient', () => ({
   apiRequest: vi.fn(),
 }));
+vi.mock('../utils/devLog', () => ({ devLog: vi.fn() }));
 
+import { devLog } from '../utils/devLog';
 import { apiRequest } from './apiClient';
 import {
   fetchPendingProducts,
@@ -81,11 +83,12 @@ describe('productsApi', () => {
     );
   });
 
-  it('propaga el error para que la UI muestre el estado de error', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    mockedRequest.mockRejectedValue(new Error('backend down'));
+  it('registra el fallo y lo propaga para que la UI muestre el estado de error', async () => {
+    const failure = new Error('backend down');
+    mockedRequest.mockRejectedValue(failure);
 
     await expect(fetchProducts()).rejects.toThrow('backend down');
+    expect(devLog).toHaveBeenCalledWith(expect.stringContaining('Products API'), failure);
   });
 });
 

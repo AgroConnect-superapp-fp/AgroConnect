@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { devLog } from '../utils/devLog';
 import { apiRequest } from './apiClient';
 import {
   CLOUDINARY_CONFIG,
@@ -15,6 +16,7 @@ import {
 vi.mock('./apiClient', () => ({
   apiRequest: vi.fn(),
 }));
+vi.mock('../utils/devLog', () => ({ devLog: vi.fn() }));
 
 const mockApiRequest = vi.mocked(apiRequest);
 
@@ -219,7 +221,6 @@ describe('uploadImage', () => {
 
   it('reintenta un fallo de red y termina con éxito', async () => {
     vi.useFakeTimers();
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     class RetryXhr extends MockXhr {
       static attempts = 0;
       override send = vi.fn(() => {
@@ -239,9 +240,11 @@ describe('uploadImage', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     await expect(promise).resolves.toMatchObject({ public_id: 'foto' });
     expect(RetryXhr.attempts).toBe(2);
-    expect(warnSpy).toHaveBeenCalled();
+    expect(devLog).toHaveBeenCalledWith(
+      expect.stringContaining('Upload attempt 1 failed'),
+      expect.any(String)
+    );
     vi.useRealTimers();
-    warnSpy.mockRestore();
   });
 
   it('no reintenta errores 4xx', async () => {

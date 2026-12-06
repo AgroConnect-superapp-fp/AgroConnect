@@ -57,7 +57,7 @@ export function usePropertySelection({
           marker.openPopup();
           devLog('[AgroConnect] ✅ Popup restored for:', property.name);
         } catch (error) {
-          console.warn('[AgroConnect] ⚠️ Could not restore popup:', error);
+          devLog('[AgroConnect] ⚠️ Could not restore popup:', error);
         }
       }
     }, POPUP_RESTORE_DELAY_MS);

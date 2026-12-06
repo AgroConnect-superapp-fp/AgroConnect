@@ -91,7 +91,7 @@ export class CombinedSearchProvider {
         );
       }
     } catch (error) {
-      console.warn('[AgroConnect] Nominatim search failed:', error);
+      devLog('[AgroConnect] Nominatim search failed:', error);
     }
 
     return results;
@@ -180,16 +180,16 @@ export function flyToAndOpenPopup(
             onPopupOpen(property.id);
           }
         } catch (err) {
-          console.warn('[AgroConnect] ⚠️ openPopup failed, trying fire(click):', err);
+          devLog('[AgroConnect] ⚠️ openPopup failed, trying fire(click):', err);
           try {
             markerRef.fire('click');
           } catch (clickErr) {
-            console.error('[AgroConnect] ❌ Could not open popup:', clickErr);
+            devLog('[AgroConnect] ❌ Could not open popup:', clickErr);
           }
         }
       }, 200);
     } else {
-      console.warn('[AgroConnect] ⚠️ Marker not found after flyTo');
+      devLog('[AgroConnect] ⚠️ Marker not found after flyTo');
     }
   }, 1700);
 }
