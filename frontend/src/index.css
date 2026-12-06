@@ -8,21 +8,23 @@
   --color-agro-yellow-ink: #b45309;
   --color-on-accent: #1a1a1a;
   --color-agro-dark: #1b5e20;
-  --font-sans: 'Inter', system-ui, sans-serif;
+  /* Inter (UI) y Merriweather (contenido), autoalojadas en fonts.css. */
+  --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Merriweather', Georgia, 'Times New Roman', serif;
 }
 
 /* SPEC §3 fija Inter para la UI; la excepción de "overused-font" está
    justificada en docs/auditoria-2026-11-02.md (design system). */
 body {
   margin: 0;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 /* Leaflet fixes */
 .leaflet-container {
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   z-index: 1;
 }
 

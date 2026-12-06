@@ -23,6 +23,33 @@ const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const CACHEABLE_EXTENSIONS = /\.(js|css|html|svg|png|ico|woff2?)$/i;
 const IGNORED = /(^|\/)(sw(-[^/]+)?\.js|workbox-[^/]+\.js)$/;
 
+/**
+ * Fuentes que debe emitir el build (src/fonts.css): solo el subconjunto latino y
+ * solo en woff2. Cualquier otra (cirílico, griego, un .woff de respaldo…) llegaría
+ * al precache del service worker sin que nadie la use.
+ */
+const EXPECTED_FONTS = [
+  'inter-latin-wght-normal',
+  'merriweather-latin-400-normal',
+  'merriweather-latin-700-normal',
+];
+
+function verifyFonts(manifestUrls) {
+  const fonts = manifestUrls.filter((url) => /\.woff2?$/i.test(url));
+  const missing = EXPECTED_FONTS.filter(
+    (name) => !fonts.some((url) => url.includes(name) && url.endsWith('.woff2'))
+  );
+  const unexpected = fonts.filter(
+    (url) => !url.endsWith('.woff2') || !EXPECTED_FONTS.some((name) => url.includes(name))
+  );
+
+  if (missing.length > 0 || unexpected.length > 0) {
+    throw new Error(
+      `Fuentes del build inesperadas. Faltan: [${missing.join(', ')}]. Sobran: [${unexpected.join(', ')}].`
+    );
+  }
+}
+
 async function listFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = [];
@@ -97,6 +124,8 @@ async function main() {
   );
   const additionalManifestEntries = manifestEntries.map(({ entry }) => entry);
   const totalBytes = manifestEntries.reduce((sum, { bytes }) => sum + bytes, 0);
+
+  verifyFonts(additionalManifestEntries.map((entry) => entry.url));
 
   if (!additionalManifestEntries.some((entry) => entry.url === '/index.html')) {
     throw new Error(

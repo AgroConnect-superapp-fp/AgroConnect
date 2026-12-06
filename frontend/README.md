@@ -133,7 +133,11 @@ demo y el administrador E2E de forma idempotente. El gate axe cubre `/login`,
 ## Design system
 
 - Verde `#2E7D32` · Amarillo `#F9A825` · Verde oscuro `#1B5E20`.
-- Tipografías Inter (UI) + Merriweather (contenido).
+- Tipografías Inter (UI) + Merriweather (contenido), autoalojadas con Fontsource en
+  `src/fonts.css`: subconjunto latino, solo woff2 y `font-display: swap`. Inter Variable
+  (48 kB, un archivo para todos los pesos) se pide al pintar texto; Merriweather (49 kB
+  por peso, 400 y 700) solo cuando hay texto con `font-serif`. El build falla si emite
+  otra fuente (`scripts/generate-sw.mjs`) y el service worker precachea las tres.
 - Touch targets ≥ 48×48 px · Contraste WCAG AA · foco visible.
 - Tokens en `src/index.css` (`@theme` de Tailwind 4); primitivos en
   `src/shared/ui`.

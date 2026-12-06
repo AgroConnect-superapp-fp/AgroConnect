@@ -11,6 +11,9 @@ export default defineConfig({
     },
   },
   test: {
+    // Por defecto Vitest sustituye todo CSS por una cadena vacía. Las pruebas de
+    // tipografías leen el texto de fonts.css e index.css con `?raw`.
+    css: { include: [/(fonts|index)\.css\?raw$/] },
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
     setupFiles: ['./src/test/setup.ts'],
