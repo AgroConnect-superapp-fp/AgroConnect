@@ -38,13 +38,21 @@ export const SW_LIFECYCLE = { skipWaiting: false, clientsClaim: true };
 export const isCatalogRequest = ({ url }) => url.pathname === '/api/v1/products';
 
 /**
- * Garantiza el máximo de 24 h sin depender de cabeceras.
+ * Garantiza el máximo de 24 h sin depender de cabeceras y avisa a la página de
+ * cuándo lo que recibe sale de la caché.
  *
  * `ExpirationPlugin` mide la edad con la cabecera `Date`, que el navegador no
  * expone en respuestas CORS (la API solo expone `x-correlation-id`), y renueva su
  * marca interna cada vez que se lee una entrada: leída sin red a diario, una
  * respuesta no vencería nunca. Aquí se sella la hora en que se guardó y no se usa
  * una respuesta más vieja de 24 h (ni una sin sello).
+ *
+ * Con `NetworkFirst` el respaldo también responde cuando la red tarda más de
+ * `PRODUCTS_NETWORK_TIMEOUT_SECONDS`, aunque `navigator.onLine` sea `true`: la
+ * página recibiría un 200 indistinguible de una respuesta actual. Por eso lo que
+ * sale de la caché viaja en una `Response` nueva con `x-agroconnect-from-cache: 1`
+ * (una `Response` construida en el SW expone todas sus cabeceras a la página). La
+ * respuesta de la red nunca pasa por aquí y llega sin la marca.
  */
 export const catalogFreshnessPlugin = {
   // Propiedades con función de flecha (no métodos): `toString()` de un método
@@ -76,7 +84,14 @@ export const catalogFreshnessPlugin = {
       return null;
     }
 
-    return cachedResponse;
+    const headers = new Headers(cachedResponse.headers);
+    headers.set('x-agroconnect-from-cache', '1');
+
+    return new Response(await cachedResponse.blob(), {
+      status: cachedResponse.status,
+      statusText: cachedResponse.statusText,
+      headers,
+    });
   },
 };
 

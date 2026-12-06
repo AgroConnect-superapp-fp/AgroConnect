@@ -105,13 +105,25 @@ src/
   estrategia `NetworkFirst`.
 - **Lectura sin conexión (etapa 1)**: solo `GET /api/v1/products` (lista pública) con
   `NetworkFirst`: espera 4 s a la red y, si falla o tarda, responde lo último guardado.
-  Vigencia máxima de 24 h, sellada con una cabecera propia porque `Date` no es legible
-  en respuestas CORS. Nunca se guardan `/auth`, `/profile`, `/plots`, `/admin`,
+  Esa respuesta sale del service worker como una `Response` nueva con la cabecera
+  `x-agroconnect-from-cache: 1`; la que llega de la red no la lleva. Vigencia máxima de
+  24 h, sellada con una cabecera propia porque `Date` no es legible en respuestas CORS.
+  Nunca se guardan `/auth`, `/profile`, `/plots`, `/admin`,
   `/products/pending` ni `/products/:id` (llevan `Cache-Control: no-store` o son
   privados). Sin cola de escritura: queda como etapa 2 del backlog.
-- **Interfaz**: `useOnlineStatus` y el aviso «Sin conexión»; el catálogo se marca como
-  «datos guardados» si no pudo actualizarse. Las imágenes de Cloudinary y las teselas
-  del mapa siguen en `CacheFirst`.
+- **Interfaz**: `useOnlineStatus` y el aviso «Sin conexión». El catálogo se marca como
+  «datos guardados» cuando hay una lista en pantalla y, o bien la última actualización
+  falló (la API respondió con error, o no respondió en 5 s y el service worker no tenía
+  respaldo), o bien el navegador reporta que no hay conexión (`navigator.onLine` es
+  `false`). La lista solo vive en la memoria de la pestaña: al recargar sin conexión la
+  entrega el service worker y se marca igual por `navigator.onLine`.
+  **Limitación conocida**: si el navegador cree tener red pero la API no responde o
+  tarda más de 4 s, el service worker entrega la última lista guardada (hasta 24 h) y la
+  pantalla la trata como actual: no muestra «datos guardados» y las cifras de la
+  cabecera se calculan con ella. El service worker ya marca esa respuesta con
+  `x-agroconnect-from-cache`, pero `apiRequest` solo devuelve el cuerpo y el cliente aún
+  no lee la cabecera; queda pendiente hasta que `apiClient.ts` exponga la respuesta.
+  Las imágenes de Cloudinary y las teselas del mapa siguen en `CacheFirst`.
 
 ## Pruebas
 

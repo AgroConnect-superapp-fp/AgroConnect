@@ -138,9 +138,15 @@ describe('vigencia máxima de 24 h del catálogo guardado', () => {
 
     vi.advanceTimersByTime(23 * 60 * 60 * 1000 + 59 * 60 * 1000);
 
-    await expect(
-      catalogFreshnessPlugin.cachedResponseWillBeUsed({ cachedResponse })
-    ).resolves.toBe(cachedResponse);
+    const served = await catalogFreshnessPlugin.cachedResponseWillBeUsed({
+      cachedResponse,
+    });
+
+    expect(served?.status).toBe(200);
+    await expect(served?.json()).resolves.toEqual({
+      success: true,
+      data: [{ id: 'p1' }],
+    });
   });
 
   it('descarta la respuesta guardada pasadas las 24 h, aunque se haya leído a diario', async () => {
@@ -149,13 +155,42 @@ describe('vigencia máxima de 24 h del catálogo guardado', () => {
     // Lecturas diarias sin red no renuevan la vigencia: el sello no cambia.
     vi.advanceTimersByTime(23 * 60 * 60 * 1000);
     expect(
-      await catalogFreshnessPlugin.cachedResponseWillBeUsed({ cachedResponse })
-    ).toBe(cachedResponse);
+      await catalogFreshnessPlugin.cachedResponseWillBeUsed({
+        cachedResponse: cachedResponse.clone(),
+      })
+    ).not.toBeNull();
 
     vi.advanceTimersByTime(2 * 60 * 60 * 1000);
     await expect(
       catalogFreshnessPlugin.cachedResponseWillBeUsed({ cachedResponse })
     ).resolves.toBeNull();
+  });
+
+  it('marca con x-agroconnect-from-cache la respuesta que sale de la caché y conserva todo lo demás', async () => {
+    const cachedResponse = await store();
+
+    const served = await catalogFreshnessPlugin.cachedResponseWillBeUsed({
+      cachedResponse,
+    });
+
+    // Una Response construida en el SW expone todas sus cabeceras a la página: así
+    // el cliente distingue lo guardado de una respuesta actual de la API.
+    expect(served?.headers.get('x-agroconnect-from-cache')).toBe('1');
+    expect(served).not.toBe(cachedResponse);
+    expect(served?.status).toBe(200);
+    expect(served?.statusText).toBe('OK');
+    expect(served?.headers.get('Content-Type')).toBe('application/json');
+    expect(served?.headers.get('x-agroconnect-cached-at')).toBe(String(Date.now()));
+    await expect(served?.json()).resolves.toEqual({
+      success: true,
+      data: [{ id: 'p1' }],
+    });
+  });
+
+  it('la copia que se guarda no lleva la marca: solo lo que sale de la caché', async () => {
+    const stamped = await store();
+
+    expect(stamped.headers.get('x-agroconnect-from-cache')).toBeNull();
   });
 
   it('descarta una respuesta sin sello y no inventa una cuando no hay nada guardado', async () => {
