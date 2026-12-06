@@ -13,9 +13,10 @@ import { DomainError } from '../../../../shared/errors/errors';
  * `DomainError` de la aplicación: así el filtro global responde con el mismo
  * cuerpo que el backend legacy.
  *
- * La v6 de `@nestjs/throttler` aplica por defecto la máscara de subred IPv6
- * (/56) al generar la clave, de modo que un cliente IPv6 no puede evadir el
- * límite rotando direcciones.
+ * La v6 de `@nestjs/throttler` (6.8.0 instalada) aplica por defecto la máscara
+ * de subred IPv6 /64 al generar la clave (`DEFAULT_IPV6_SUBNET_PREFIX` en
+ * `dist/ip.js`; se cambia con la opción `ipv6SubnetPrefix`), de modo que un
+ * cliente IPv6 no puede evadir el límite rotando direcciones dentro de su /64.
  */
 @Injectable()
 export class AuthThrottlerGuard extends ThrottlerGuard {

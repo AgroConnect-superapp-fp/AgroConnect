@@ -3,6 +3,7 @@ import type { ArgumentsHost } from '@nestjs/common';
 import { ZodError } from 'zod';
 import { AllExceptionsFilter } from '../../../src/shared/errors/all-exceptions.filter';
 import { DomainError, InfrastructureError } from '../../../src/shared/errors/errors';
+import { logger } from '../../../src/shared/logger/logger';
 
 interface CapturedResponse {
   statusCode: number;
@@ -149,6 +150,53 @@ describe('AllExceptionsFilter', () => {
       },
       correlationId: 'corr-123',
     });
+  });
+
+  it('traduce un socket rechazado por pg (ECONNREFUSED) a 503 y lo registra como base caída', () => {
+    const { host, captured } = createHost();
+    const registro = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const error = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), {
+      errno: -111,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+    });
+
+    filter.catch(error, host);
+
+    expect(captured.statusCode).toBe(503);
+    expect(captured.body).toMatchObject({ error: { code: 'SERVICE_UNAVAILABLE' } });
+    expect(registro).toHaveBeenCalledWith(
+      expect.objectContaining({ correlationId: 'corr-123' }),
+      'Base de datos no disponible',
+    );
+    registro.mockRestore();
+  });
+
+  it('un fallo de SMTP (ECONNREFUSED) sigue siendo 500 con log, no «base de datos caída» (C5)', () => {
+    const { host, captured } = createHost();
+    const registro = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+    // Forma real de nodemailer 10.6: reescribe el código y añade `command`.
+    const error = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:587'), {
+      errno: -111,
+      code: 'ESOCKET',
+      syscall: 'connect',
+      originalCode: 'ECONNREFUSED',
+      command: 'CONN',
+    });
+
+    filter.catch(error, host);
+
+    expect(captured.statusCode).toBe(500);
+    expect(captured.body).toEqual({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Error inesperado. Intente de nuevo más tarde.' },
+      correlationId: 'corr-123',
+    });
+    expect(registro).toHaveBeenCalledWith(
+      expect.objectContaining({ err: error, correlationId: 'corr-123' }),
+      'Error no controlado',
+    );
+    registro.mockRestore();
   });
 
   it('traduce una HttpException de NestJS sin filtrar detalles internos', () => {

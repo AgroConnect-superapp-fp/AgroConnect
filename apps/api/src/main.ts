@@ -21,6 +21,12 @@ async function bootstrap(): Promise<void> {
 
   app.useLogger(app.get(PinoNestLogger));
 
+  // Cierre ordenado: ante SIGTERM (cada despliegue en Render) Nest deja de
+  // aceptar conexiones, espera a las peticiones en curso y recién entonces
+  // ejecuta `onApplicationShutdown` (PrismaService cierra el pool), en lugar de
+  // cortar las peticiones a mitad.
+  app.enableShutdownHooks();
+
   // `/health`, `/health/ready` y `/docs` viven en la raíz (como en el backend
   // legacy); el resto de la API queda bajo `/api/v1`.
   //

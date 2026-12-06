@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { Role } from '../../domain/entities/Role';
 import type { TokenPair, TokenPayload, TokenService } from '../../domain/interfaces/TokenService';
 import { InvalidTokenError } from '../../domain/errors/AuthErrors';
+import { DURATION_PATTERN } from '../../../../shared/config/duration';
 
 interface JwtClaims {
   sub: string;
@@ -20,7 +21,7 @@ const TIME_UNITS: Record<string, number> = {
 };
 
 export function parseDurationToSeconds(value: string): number {
-  const match = /^(\d+)([smhd])$/.exec(value.trim());
+  const match = DURATION_PATTERN.exec(value.trim());
   if (!match) {
     throw new Error(`Formato de duración inválido: ${value}`);
   }

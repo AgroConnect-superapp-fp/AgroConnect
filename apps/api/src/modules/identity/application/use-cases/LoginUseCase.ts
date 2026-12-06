@@ -5,6 +5,8 @@ import type { PublicUserProfile } from '../../domain/entities/User';
 import type { UserRepository } from '../../domain/interfaces/UserRepository';
 import type { PasswordHasher } from '../../domain/interfaces/PasswordHasher';
 import type { TokenService, TokenPair } from '../../domain/interfaces/TokenService';
+import type { UseCaseLogger } from '../../domain/interfaces/UseCaseLogger';
+import { summarizeError } from '../../../../shared/errors/errorSummary';
 import type { LoginInput } from '../dtos/authDtos';
 
 export interface LoginResult {
@@ -17,6 +19,7 @@ export class LoginUseCase {
     private readonly userRepository: UserRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly tokenService: TokenService,
+    private readonly log: UseCaseLogger,
   ) {}
 
   async execute(input: LoginInput): Promise<LoginResult> {
@@ -46,8 +49,13 @@ export class LoginUseCase {
           user.id,
           await this.passwordHasher.hash(input.password),
         );
-      } catch {
-        // Se reintentará en el próximo login.
+      } catch (error) {
+        // Se reintentará en el próximo login. Se deja constancia sin la
+        // contraseña ni el hash: solo el usuario y el tipo de error.
+        this.log.warn(
+          { userId: user.id, error: summarizeError(error) },
+          'No fue posible migrar el hash de la contraseña a Argon2id',
+        );
       }
     }
 
