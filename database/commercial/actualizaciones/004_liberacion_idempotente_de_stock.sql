@@ -44,6 +44,10 @@
 
 DO $$
 BEGIN
+  -- Dos IF: PL/pgSQL planifica la consulta de un IF al llegar a él, no antes.
+  IF to_regclass('esquema_version') IS NULL THEN
+    RAISE EXCEPTION 'La actualización 004 requiere la 003 aplicada antes';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM esquema_version WHERE version = 3) THEN
     RAISE EXCEPTION 'La actualización 004 requiere la 003 aplicada antes';
   END IF;

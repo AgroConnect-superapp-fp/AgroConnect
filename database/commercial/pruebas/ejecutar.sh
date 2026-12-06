@@ -149,9 +149,48 @@ else
 fi
 
 # -----------------------------------------------------------------------------
+# Las actualizaciones se aplican en orden y una sola vez: una fuera de orden o repetida
+# falla con un mensaje claro y, al correr en una transacción, no deja nada a medias.
+echo
+echo "== 2. Orden de las actualizaciones: fuera de orden o repetidas se rechazan =="
+intentar() {   # intentar <número> <texto que debe aparecer en el rechazo> <descripción>
+  local archivo salida
+  archivo="$(ls "$COM"/actualizaciones/"$1"_*.sql | head -1)"
+  salida="$(psql_base --single-transaction < "$archivo" 2>&1)"
+  if [ $? -ne 0 ] && grep -q "$2" <<< "$salida"; then
+    printf '%-6s%s\n' OK "$3"
+  else
+    printf '%-6s%s (respuesta: %s)\n' FALLA "$3" "$(head -1 <<< "$salida" | cut -c1-120)"
+    TOTAL_FALLAS=$((TOTAL_FALLAS + 1))
+  fi
+}
+aplicar_numero() { aplicar_actualizacion "$(ls "$COM"/actualizaciones/"$1"_*.sql | head -1)" || exit 2; }
+
+crear_base && aplicar_linea_base || exit 2
+intentar 002 "requiere la 001" "sin la 001, la 002 se rechaza"
+intentar 003 "requiere la 002" "sin la 001 ni la 002, la 003 se rechaza"
+intentar 004 "requiere la 003" "sin la 001 ni la 003, la 004 se rechaza"
+aplicar_numero 001
+intentar 001 "ya está aplicada" "la 001 repetida se rechaza"
+intentar 003 "requiere la 002" "sin la 002, la 003 se rechaza"
+intentar 004 "requiere la 003" "sin la 003, la 004 se rechaza"
+aplicar_numero 002
+intentar 002 "ya está aplicada" "la 002 repetida se rechaza"
+intentar 004 "requiere la 003" "con la 002 pero sin la 003, la 004 se rechaza"
+aplicar_numero 003
+aplicar_numero 004
+for n in 001 002 003 004; do intentar "$n" "ya está aplicada" "la $n repetida se rechaza con todas aplicadas"; done
+if [ "$(version_actual)" -eq 4 ]; then
+  printf '%-6s%s\n' OK "los intentos rechazados no cambiaron la base (sigue en la versión 4)"
+else
+  printf '%-6s%s\n' FALLA "la base quedó en la versión $(version_actual) tras los rechazos"
+  TOTAL_FALLAS=$((TOTAL_FALLAS + 1))
+fi
+
+# -----------------------------------------------------------------------------
 if [ "$ANTES_Y_DESPUES" -eq 1 ]; then
   echo
-  echo "== 2. Cada prueba en rojo sin su corrección y en verde con ella =="
+  echo "== 3. Cada prueba en rojo sin su corrección y en verde con ella =="
   # Se parte de la línea base y la actualización 001; cada vuelta aplica la
   # actualización de la prueba que acaba de pasar, así la base llega a la vuelta
   # siguiente en la versión anterior a su corrección.
