@@ -18,6 +18,7 @@ import type { Property, PropertyImage } from '../../types/property';
 import { getCropInfo, getCertificationInfo } from '../../types/property';
 import { getCropFallbackImage } from '../../data/fallbackImages';
 import { getContrastTextColor } from '../../utils/colorContrast';
+import { useAuth } from '../../auth/context/useAuth';
 import { updateProductImages } from '../../services/productsApi';
 import { ApiError } from '../../services/apiClient';
 import { ImageGallery } from './ImageGallery';
@@ -38,8 +39,14 @@ export function PropertyDetailModal({
   onClose,
   onPropertyUpdated,
 }: PropertyDetailModalProps): React.ReactElement {
+  const { usuario, isDemo } = useAuth();
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [savingImages, setSavingImages] = useState(false);
+  // El API exige sesión y rol (productor propietario o administrador). El
+  // contrato público no expone al propietario, así que la titularidad la
+  // verifica el servidor; aquí solo se ofrece la acción a quien puede tenerla.
+  const canUploadImages =
+    !isDemo && (usuario?.rol === 'productor' || usuario?.rol === 'administrador');
   const existingImageCount = property.images?.length ?? 0;
   const remainingImageSlots = Math.max(0, 6 - existingImageCount);
   const cropInfo = getCropInfo(property.crop);
@@ -150,38 +157,40 @@ export function PropertyDetailModal({
               )}
             </div>
 
-            <div className="border-t border-gray-200 pt-6 animate-[fadeInUp_0.6s_ease-out_0.2s_both]">
-              <h3 className="text-lg font-bold text-gray-800 mb-3 flex items-center gap-2">
-                📤 Subir Nuevas Fotos
-              </h3>
-              {uploadError && (
-                <p
-                  role="alert"
-                  data-testid="modal-images-error"
-                  className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700"
-                >
-                  {uploadError}
-                </p>
-              )}
-              {savingImages && (
-                <p role="status" className="mb-3 text-sm font-medium text-agro-green">
-                  Guardando imágenes en el producto…
-                </p>
-              )}
-              {remainingImageSlots > 0 ? (
-                <ImageUpload
-                  key={existingImageCount}
-                  folder={`properties/${property.id}`}
-                  tags={[property.crop, property.department.toLowerCase()]}
-                  maxFiles={remainingImageSlots}
-                  onImagesUploaded={(newImages) => void handleImagesUploaded(newImages)}
-                />
-              ) : (
-                <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-600">
-                  Este producto ya tiene el máximo de 6 imágenes.
-                </p>
-              )}
-            </div>
+            {canUploadImages && (
+              <div className="border-t border-gray-200 pt-6 animate-[fadeInUp_0.6s_ease-out_0.2s_both]">
+                <h3 className="text-lg font-bold text-gray-800 mb-3 flex items-center gap-2">
+                  📤 Subir Nuevas Fotos
+                </h3>
+                {uploadError && (
+                  <p
+                    role="alert"
+                    data-testid="modal-images-error"
+                    className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700"
+                  >
+                    {uploadError}
+                  </p>
+                )}
+                {savingImages && (
+                  <p role="status" className="mb-3 text-sm font-medium text-agro-green">
+                    Guardando imágenes en el producto…
+                  </p>
+                )}
+                {remainingImageSlots > 0 ? (
+                  <ImageUpload
+                    key={existingImageCount}
+                    folder={`properties/${property.id}`}
+                    tags={[property.crop, property.department.toLowerCase()]}
+                    maxFiles={remainingImageSlots}
+                    onImagesUploaded={(newImages) => void handleImagesUploaded(newImages)}
+                  />
+                ) : (
+                  <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-600">
+                    Este producto ya tiene el máximo de 6 imágenes.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right Column: Property Details */}

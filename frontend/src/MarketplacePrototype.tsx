@@ -190,6 +190,7 @@ function App(): React.ReactElement {
           properties={properties}
           showProductiveZones={showProductiveZones}
           enableDrawing={enableDrawing}
+          drawingAvailable={view.kind === 'demo'}
           onToggleProductiveZones={() => setShowProductiveZones((value) => !value)}
           onToggleDrawing={() => setEnableDrawing((value) => !value)}
           onPolygonCreated={(coordinates) => {

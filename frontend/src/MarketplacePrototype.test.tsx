@@ -235,3 +235,31 @@ describe('MarketplacePrototype en la sesión de demostración', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('MarketplacePrototype: dibujo de parcelas', () => {
+  it('no ofrece dibujar parcelas con datos reales: POST /plots aún no está conectado', async () => {
+    fetchMock.mockImplementation(async () => envelope([apiProduct()]));
+
+    renderMarketplace();
+
+    expect((await screen.findAllByText('Finca El Cedro')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Zonas Productivas/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Dibujar Parcelas/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it('en la sesión de demostración lo ofrece y se puede apagar', async () => {
+    renderMarketplace(createAuth({ status: 'authenticated', isDemo: true }));
+
+    const toggle = await screen.findByRole('button', { name: /Dibujar Parcelas ON/ });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(toggle);
+
+    expect(screen.getByRole('button', { name: /Dibujar Parcelas OFF/ })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+});

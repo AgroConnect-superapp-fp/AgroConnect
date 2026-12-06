@@ -76,6 +76,8 @@ interface MapPanelProps {
   properties: Property[];
   showProductiveZones: boolean;
   enableDrawing: boolean;
+  /** Ver `FiltersPanel`: sin `POST /plots` el dibujo solo se ofrece en la demo. */
+  drawingAvailable: boolean;
   onToggleProductiveZones: () => void;
   onToggleDrawing: () => void;
   onPolygonCreated: (coordinates: [number, number][]) => void;
@@ -86,6 +88,7 @@ export function MapPanel({
   properties,
   showProductiveZones,
   enableDrawing,
+  drawingAvailable,
   onToggleProductiveZones,
   onToggleDrawing,
   onPolygonCreated,
@@ -108,6 +111,7 @@ export function MapPanel({
         <FiltersPanel
           showProductiveZones={showProductiveZones}
           enableDrawing={enableDrawing}
+          drawingAvailable={drawingAvailable}
           onToggleProductiveZones={onToggleProductiveZones}
           onToggleDrawing={onToggleDrawing}
         />
@@ -119,7 +123,7 @@ export function MapPanel({
             <PropertyMap
               properties={properties}
               showProductiveZones={showProductiveZones}
-              enableDrawing={enableDrawing}
+              enableDrawing={drawingAvailable && enableDrawing}
               onPolygonCreated={onPolygonCreated}
             />
           </Suspense>

@@ -3,6 +3,11 @@ import { Button } from '../../../shared/ui';
 interface FiltersPanelProps {
   showProductiveZones: boolean;
   enableDrawing: boolean;
+  /**
+   * El dibujo de parcelas aún no se guarda (falta conectar `POST /plots`):
+   * el botón solo se ofrece cuando está disponible, hoy la sesión de demostración.
+   */
+  drawingAvailable: boolean;
   onToggleProductiveZones: () => void;
   onToggleDrawing: () => void;
 }
@@ -14,6 +19,7 @@ interface FiltersPanelProps {
 export function FiltersPanel({
   showProductiveZones,
   enableDrawing,
+  drawingAvailable,
   onToggleProductiveZones,
   onToggleDrawing,
 }: FiltersPanelProps): React.ReactElement {
@@ -27,14 +33,16 @@ export function FiltersPanel({
       >
         📊 Zonas Productivas {showProductiveZones ? 'ON' : 'OFF'}
       </Button>
-      <Button
-        variant={enableDrawing ? 'primary' : 'ghost'}
-        aria-pressed={enableDrawing}
-        onClick={onToggleDrawing}
-        className="min-w-[220px] px-4 py-2 text-sm whitespace-nowrap"
-      >
-        ✏️ Dibujar Parcelas {enableDrawing ? 'ON' : 'OFF'}
-      </Button>
+      {drawingAvailable && (
+        <Button
+          variant={enableDrawing ? 'primary' : 'ghost'}
+          aria-pressed={enableDrawing}
+          onClick={onToggleDrawing}
+          className="min-w-[220px] px-4 py-2 text-sm whitespace-nowrap"
+        >
+          ✏️ Dibujar Parcelas {enableDrawing ? 'ON' : 'OFF'}
+        </Button>
+      )}
     </div>
   );
 }

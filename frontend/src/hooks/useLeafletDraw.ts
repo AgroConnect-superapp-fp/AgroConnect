@@ -154,7 +154,8 @@ export function useLeafletDraw({ enabled, onPolygonCreated }: UseLeafletDrawProp
         draw: {
           polygon: {
             allowIntersection: false,
-            showArea: true,
+            // SPEC §12.6: las áreas se calculan en PostGIS, nunca en el navegador.
+            showArea: false,
             shapeOptions: {
               color: '#2E7D32',
               weight: 3,
