@@ -81,7 +81,7 @@ describe('productsApi', () => {
     );
   });
 
-  it('propaga el error para que la UI active el fallback demo', async () => {
+  it('propaga el error para que la UI muestre el estado de error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockedRequest.mockRejectedValue(new Error('backend down'));
 

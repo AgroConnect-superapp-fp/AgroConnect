@@ -9,5 +9,5 @@ test('el acceso de demostración entra al mercado sin backend', async ({ page })
   await expect(
     page.getByRole('heading', { name: /Productores Destacados/ })
   ).toBeVisible();
-  await expect(page.getByText(/datos de demostración/i)).toBeVisible();
+  await expect(page.getByText('Datos de demostración, no son reales.')).toBeVisible();
 });

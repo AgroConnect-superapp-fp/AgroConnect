@@ -5,11 +5,11 @@ const PNG_PIXEL = Buffer.from(
   'base64'
 );
 
-test('si la base de datos falla, muestra datos de demostración con aviso', async ({
+test('la sesión de demostración muestra datos de demostración con aviso fijo, aunque la API falle', async ({
   page,
 }) => {
-  // El modo demo no consulta la base de datos: se aborta la ruta de productos
-  // de apps/api para demostrarlo.
+  // La demo no consulta la API: se aborta la ruta de productos de apps/api
+  // para demostrarlo.
   await page.route('**/api/v1/products*', (route) => route.abort());
 
   // Imágenes demo (Cloudinary) y respaldos (Wikimedia) servidas localmente.
@@ -24,7 +24,7 @@ test('si la base de datos falla, muestra datos de demostración con aviso', asyn
   await page.goto('/');
   await page.getByRole('button', { name: /Explorar la demo/i }).click();
 
-  await expect(page.getByText(/datos de demostración/i)).toBeVisible();
+  await expect(page.getByText('Datos de demostración, no son reales.')).toBeVisible();
   await expect(
     page.getByRole('heading', { name: /Productores Destacados/ })
   ).toBeVisible();
@@ -36,4 +36,17 @@ test('si la base de datos falla, muestra datos de demostración con aviso', asyn
       demoImage.evaluate((element) => (element as HTMLImageElement).naturalWidth)
     )
     .toBeGreaterThan(0);
+});
+
+test('fuera de la demostración, si la API falla hay error con «Reintentar» y nunca datos ficticios', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/products*', (route) => route.abort());
+
+  await page.goto('/marketplace');
+
+  await expect(page.getByRole('alert')).toContainText('No pudimos cargar el catálogo');
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  await expect(page.getByText(/datos de demostración/i)).toHaveCount(0);
+  await expect(page.getByText('Finca La Esperanza')).toHaveCount(0);
 });

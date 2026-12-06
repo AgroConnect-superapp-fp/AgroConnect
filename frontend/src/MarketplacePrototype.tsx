@@ -5,19 +5,32 @@
  * remotos pasan por TanStack Query (`useProducts`), el marco visual por
  * `MarketplaceShell` y cada sección por su componente en
  * `features/marketplace/components`.
+ *
+ * El catálogo de demostración (`MOCK_PROPERTIES`) solo se muestra con la sesión
+ * de demostración explícita (o `VITE_ENABLE_DEMO_DATA` en desarrollo). Si la API
+ * falla fuera de ese modo hay un estado de error con «Reintentar» y, si ya había
+ * datos reales en la caché, se muestran marcados como guardados.
  */
 
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from './auth/context/useAuth';
 import { useProducts } from './shared/api/hooks/useProducts';
 import { queryKeys } from './shared/api/queryKeys';
 import { devLog } from './utils/devLog';
 import { MOCK_PROPERTIES } from './data/mockProperties';
 import { EmptyState } from './shared/ui/EmptyState';
+import { ErrorState } from './shared/ui/ErrorState';
 import { Button } from './shared/ui/Button';
 import { Skeleton } from './shared/ui/Skeleton';
 import type { Property } from './types/property';
 import { MarketplaceShell } from './features/marketplace/components/MarketplaceShell';
+import {
+  isDemoDataForcedByEnv,
+  resolveCatalogView,
+  summarizeCatalog,
+  type CatalogSource,
+} from './features/marketplace/catalogView';
 
 // Secciones bajo el fold: se cargan después de la cabecera para no retrasar el LCP.
 const MapPanel = lazy(() =>
@@ -74,7 +87,9 @@ function MarketplaceLoading(): React.ReactElement {
 }
 
 function App(): React.ReactElement {
-  const { data, isLoading, isError, refetch } = useProducts();
+  const { isDemo } = useAuth();
+  const demo = isDemo || isDemoDataForcedByEnv();
+  const { data, isError, fetchStatus, refetch } = useProducts({}, { enabled: !demo });
   const queryClient = useQueryClient();
 
   const [showProductiveZones, setShowProductiveZones] = useState(true);
@@ -82,31 +97,25 @@ function App(): React.ReactElement {
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Property>>({});
 
-  const usingMockData = isError;
+  const view = resolveCatalogView({
+    demo,
+    data,
+    isError,
+    isPaused: fetchStatus === 'paused',
+  });
+  const viewKind = view.kind;
+
   const properties = useMemo(() => {
-    const source = usingMockData ? MOCK_PROPERTIES : (data ?? []);
+    const source =
+      viewKind === 'demo' ? MOCK_PROPERTIES : viewKind === 'catalog' ? (data ?? []) : [];
     return source.map((property) => overrides[property.id] ?? property);
-  }, [data, overrides, usingMockData]);
+  }, [data, overrides, viewKind]);
 
-  const totalArea = useMemo(
-    () => properties.reduce((acc, property) => acc + property.area, 0),
-    [properties]
-  );
-
-  const avgProductivity = useMemo(
-    () =>
-      properties.length > 0
-        ? Math.round(
-            properties.reduce((acc, property) => acc + property.productivity, 0) /
-              properties.length
-          )
-        : 0,
-    [properties]
-  );
-
-  const organicCount = useMemo(
-    () => properties.filter((property) => property.certification === 'organic').length,
-    [properties]
+  // Las cifras de la cabecera solo existen para datos reales: con el catálogo
+  // de demostración quedan como «no disponible».
+  const kpis = useMemo(
+    () => (viewKind === 'catalog' ? summarizeCatalog(properties) : null),
+    [properties, viewKind]
   );
 
   const handlePropertyUpdated = (updated: Property): void => {
@@ -117,14 +126,11 @@ function App(): React.ReactElement {
     setSelectedProperty(updated);
   };
 
-  if (isLoading) {
+  if (view.kind === 'loading') {
     return (
       <MarketplaceShell
-        properties={[]}
-        totalArea={0}
-        avgProductivity={0}
-        organicCount={0}
-        usingMockData={false}
+        source="live"
+        kpis={null}
         loading
         onRetry={() => void refetch()}
         selectedProperty={null}
@@ -136,7 +142,25 @@ function App(): React.ReactElement {
     );
   }
 
-  if (!usingMockData && properties.length === 0) {
+  if (view.kind === 'error') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-50 to-green-50 p-6">
+        <div className="w-full max-w-md">
+          <ErrorState
+            title="No pudimos cargar el catálogo"
+            description={
+              view.offline
+                ? 'Sin conexión y sin datos guardados en este dispositivo. Conéctate a internet para ver las fincas.'
+                : 'El servicio de productos no responde en este momento. Revisa tu conexión e inténtalo de nuevo.'
+            }
+            onRetry={() => void refetch()}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (view.kind === 'empty') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-50 to-green-50 p-6">
         <div className="w-full max-w-md">
@@ -150,13 +174,12 @@ function App(): React.ReactElement {
     );
   }
 
+  const source: CatalogSource = view.kind === 'demo' ? 'demo' : view.source;
+
   return (
     <MarketplaceShell
-      properties={properties}
-      totalArea={totalArea}
-      avgProductivity={avgProductivity}
-      organicCount={organicCount}
-      usingMockData={usingMockData}
+      source={source}
+      kpis={kpis}
       onRetry={() => void refetch()}
       selectedProperty={selectedProperty}
       onCloseProperty={() => setSelectedProperty(null)}

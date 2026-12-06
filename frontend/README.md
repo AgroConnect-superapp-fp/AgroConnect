@@ -16,6 +16,14 @@ Variables de entorno: copia `.env.example` a `.env.local` y completa:
 | `VITE_API_URL` | URL de la API (default `http://localhost:4000`) |
 | `VITE_CLOUDINARY_CLOUD_NAME` | Nube de Cloudinary para resolver imágenes |
 | `VITE_ERROR_REPORT_URL` | Endpoint opcional para errores de cliente; si falta, no se envía nada |
+| `VITE_ENABLE_DEMO_DATA` | Solo desarrollo: `true` muestra el catálogo de demostración sin API. Apagada por defecto y **siempre ignorada en el build de producción** |
+
+El catálogo de demostración (10 fincas ficticias) solo se muestra con la sesión
+de demostración explícita («Explorar la demo») o con `VITE_ENABLE_DEMO_DATA` en
+desarrollo, siempre bajo el aviso fijo «Datos de demostración, no son reales» y
+sin calcular las cifras de la cabecera. Fuera de ese modo, si la API falla se
+muestra un estado de error con «Reintentar» (o los datos reales ya guardados en la
+caché, marcados como «datos guardados»).
 
 Las subidas a Cloudinary se firman en el backend; el frontend nunca recibe el
 secreto.

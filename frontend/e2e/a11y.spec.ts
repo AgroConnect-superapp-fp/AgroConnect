@@ -5,18 +5,18 @@ import { E2E_ADMIN } from './fixtures';
 /**
  * Gate de accesibilidad del marketplace (D9).
  *
- * Usa el fallback demo para que el resultado no dependa de la base de datos.
- * Cubre la página completa y el popup de una propiedad con las reglas WCAG
- * 2.1 A/AA.
+ * Usa la sesión de demostración para que el resultado no dependa de la base
+ * de datos. Cubre la página completa y el popup de una propiedad con las
+ * reglas WCAG 2.1 A/AA.
  */
 test('el marketplace y el detalle no tienen violaciones axe WCAG AA', async ({
   page,
 }) => {
   test.setTimeout(180_000);
 
-  // Error determinista: activa el fallback demo sin depender de la base de
-  // datos. Un catálogo vacío ya NO activa el fallback (se muestra el estado
-  // vacío real desde el arreglo de MarketplacePrototype).
+  // Error determinista de la API: la sesión de demostración no la consulta, así
+  // que el catálogo ficticio sale igual. Fuera de la demo, un error de la API
+  // muestra el estado de error con «Reintentar», nunca datos ficticios.
   await page.route('**/api/v1/products*', (route) =>
     route.fulfill({
       status: 500,

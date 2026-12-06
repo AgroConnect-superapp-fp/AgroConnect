@@ -1,0 +1,237 @@
+// @vitest-environment jsdom
+import type { Product } from '@agroconnect/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthContext, type AuthContextValue } from './auth/context/authContext';
+import MarketplacePrototype from './MarketplacePrototype';
+import { MOCK_PROPERTIES } from './data/mockProperties';
+import { queryKeys } from './shared/api/queryKeys';
+import type { Property } from './types/property';
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function apiProduct(overrides: Partial<Product> = {}): Product {
+  return {
+    id: 'real-1',
+    name: 'Finca El Cedro',
+    owner: 'Marta Gómez',
+    department: 'Quindío',
+    municipality: 'Salento',
+    crop: 'coffee',
+    area: 10,
+    productivity: 80,
+    certification: 'organic',
+    moderationStatus: 'approved',
+    lat: 4.63,
+    lng: -75.57,
+    images: [],
+    coordinates: [],
+    description: 'Café de altura',
+    contact: '+57 300 111 22 33',
+    ...overrides,
+  };
+}
+
+function savedProperty(overrides: Partial<Property> = {}): Property {
+  return {
+    id: 'saved-1',
+    name: 'Finca Guardada',
+    owner: 'Luis Pérez',
+    department: 'Quindío',
+    municipality: 'Armenia',
+    crop: 'coffee',
+    area: 7,
+    productivity: 90,
+    certification: 'organic',
+    lat: 4.53,
+    lng: -75.68,
+    description: 'Finca ya consultada',
+    contact: '+57 300 000 00 00',
+    ...overrides,
+  };
+}
+
+function envelope(data: unknown): Response {
+  return new Response(JSON.stringify({ success: true, data, message: 'ok' }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function serviceUnavailable(): Response {
+  return new Response(
+    JSON.stringify({
+      success: false,
+      error: { code: 'SERVICE_UNAVAILABLE', message: 'Servicio no disponible' },
+    }),
+    { status: 503, headers: { 'Content-Type': 'application/json' } }
+  );
+}
+
+function createAuth(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
+  return {
+    status: 'anonymous',
+    restored: false,
+    isDemo: false,
+    usuario: null,
+    login: vi.fn(async () => undefined),
+    register: vi.fn(async () => undefined),
+    loginDemo: vi.fn(),
+    logout: vi.fn(async () => undefined),
+    ...overrides,
+  };
+}
+
+function renderMarketplace(
+  auth: AuthContextValue = createAuth(),
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  })
+): QueryClient {
+  render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={auth}>
+        <MarketplacePrototype />
+      </AuthContext.Provider>
+    </QueryClientProvider>
+  );
+  return client;
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  // En móvil el mapa espera a que la persona lo pida: no se carga Leaflet.
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('MarketplacePrototype con la API disponible', () => {
+  it('muestra el catálogo real con sus cifras y sin ningún aviso de demostración', async () => {
+    fetchMock.mockImplementation(async () =>
+      envelope([
+        apiProduct(),
+        apiProduct({
+          id: 'real-2',
+          name: 'Finca Los Naranjos',
+          area: 5.5,
+          productivity: 60,
+          certification: 'fair_trade',
+        }),
+      ])
+    );
+
+    renderMarketplace();
+
+    expect((await screen.findAllByText('Finca El Cedro')).length).toBeGreaterThan(0);
+    const header = screen.getByRole('banner');
+    expect(within(header).getByText('2')).toBeInTheDocument();
+    expect(within(header).getByText('15.5')).toBeInTheDocument();
+    expect(within(header).getByText('70%')).toBeInTheDocument();
+    expect(within(header).getByText('1')).toBeInTheDocument();
+    expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('catalog-notice-saved')).not.toBeInTheDocument();
+    expect(screen.queryByText(MOCK_PROPERTIES[0]!.name)).not.toBeInTheDocument();
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/products');
+  });
+});
+
+describe('MarketplacePrototype cuando la API falla', () => {
+  it('fuera de la demo muestra el error con «Reintentar» y nunca el catálogo ficticio', async () => {
+    fetchMock.mockImplementationOnce(async () => serviceUnavailable());
+
+    renderMarketplace();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No pudimos cargar el catálogo');
+    expect(screen.queryByText(MOCK_PROPERTIES[0]!.name)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
+    expect(screen.queryByText(/893/)).not.toBeInTheDocument();
+
+    fetchMock.mockImplementationOnce(async () => envelope([apiProduct()]));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }));
+
+    expect((await screen.findAllByText('Finca El Cedro')).length).toBeGreaterThan(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('con datos reales en caché los muestra marcados como guardados', async () => {
+    fetchMock.mockImplementation(async () => serviceUnavailable());
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    // La consulta ya tenía una respuesta real, pero está vencida: se reintenta.
+    client.setQueryData(queryKeys.products.list({}), [savedProperty()], {
+      updatedAt: Date.now() - 120_000,
+    });
+
+    renderMarketplace(createAuth(), client);
+
+    const notice = await screen.findByTestId('catalog-notice-saved');
+    expect(notice).toHaveTextContent('datos guardados');
+    expect(
+      within(notice).getByRole('button', { name: 'Reintentar' })
+    ).toBeInTheDocument();
+    expect((await screen.findAllByText('Finca Guardada')).length).toBeGreaterThan(0);
+    // Las cifras salen de los datos reales guardados, no del catálogo ficticio.
+    expect(within(screen.getByRole('banner')).getByText('7.0')).toBeInTheDocument();
+    expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
+    expect(screen.queryByText(MOCK_PROPERTIES[0]!.name)).not.toBeInTheDocument();
+  });
+});
+
+describe('MarketplacePrototype en la sesión de demostración', () => {
+  it('muestra el catálogo ficticio con aviso fijo, sin cifras y sin consultar la API', async () => {
+    renderMarketplace(createAuth({ status: 'authenticated', isDemo: true }));
+
+    const notice = await screen.findByTestId('catalog-notice-demo');
+    expect(notice).toHaveTextContent('Datos de demostración, no son reales.');
+    expect((await screen.findAllByText(MOCK_PROPERTIES[0]!.name)).length).toBeGreaterThan(
+      0
+    );
+
+    // Los KPIs nunca se calculan con datos ficticios.
+    const header = screen.getByRole('banner');
+    expect(within(header).getAllByText('No disponible')).toHaveLength(4);
+    expect(within(header).queryByText(/893/)).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('el indicador de desarrollo VITE_ENABLE_DEMO_DATA activa el catálogo ficticio', async () => {
+    vi.stubEnv('DEV', true);
+    vi.stubEnv('VITE_ENABLE_DEMO_DATA', 'true');
+
+    renderMarketplace();
+
+    expect(await screen.findByTestId('catalog-notice-demo')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('el indicador se ignora en producción: se consulta la API y no hay demo', async () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_ENABLE_DEMO_DATA', 'true');
+    fetchMock.mockImplementation(async () => envelope([apiProduct()]));
+
+    renderMarketplace();
+
+    expect((await screen.findAllByText('Finca El Cedro')).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

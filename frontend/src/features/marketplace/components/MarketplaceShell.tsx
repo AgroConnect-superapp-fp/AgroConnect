@@ -3,13 +3,13 @@ import type { Property } from '../../../types/property';
 import { PropertyDetailModal } from '../../../components/ui/PropertyDetailModal';
 import { MarketplaceFooter } from './MarketplaceFooter';
 import { Skeleton } from '../../../shared/ui/Skeleton';
+import type { CatalogKpis, CatalogSource } from '../catalogView';
 
 interface MarketplaceShellProps {
-  properties: Property[];
-  totalArea: number;
-  avgProductivity: number;
-  organicCount: number;
-  usingMockData: boolean;
+  /** Origen de los datos que muestra la página; decide el aviso fijo. */
+  source: CatalogSource;
+  /** Cifras de la cabecera. `null` las muestra como no disponibles (demo). */
+  kpis: CatalogKpis | null;
   /** Muestra esqueletos en los KPIs mientras llega el catálogo. */
   loading?: boolean;
   onRetry: () => void;
@@ -89,13 +89,92 @@ const ANIMATION_STYLES = `
   }
 `;
 
-/** Marco visual del marketplace: cabecera, KPIs, aviso demo, contenido y pie. */
+interface KpiValueProps {
+  loading: boolean;
+  /** `null`: la cifra no se calcula (por ejemplo, con el catálogo de demostración). */
+  value: string | number | null;
+  className: string;
+  skeletonClassName: string;
+}
+
+function KpiValue({
+  loading,
+  value,
+  className,
+  skeletonClassName,
+}: KpiValueProps): React.ReactElement {
+  if (loading) {
+    return <Skeleton className={`mx-auto mt-2 h-8 ${skeletonClassName}`} />;
+  }
+
+  if (value === null) {
+    return (
+      <p className={`mt-1 text-3xl font-bold ${className}`}>
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">No disponible</span>
+      </p>
+    );
+  }
+
+  return <p className={`mt-1 text-3xl font-bold ${className}`}>{value}</p>;
+}
+
+/**
+ * Aviso fijo sobre el origen de los datos. No se puede cerrar: mientras haya
+ * datos de demostración o guardados, la persona siempre debe saberlo.
+ */
+function CatalogNotice({
+  source,
+  onRetry,
+}: {
+  source: CatalogSource;
+  onRetry: () => void;
+}): React.ReactElement | null {
+  if (source === 'live') {
+    return null;
+  }
+
+  // Queda debajo del botón «Volver» (fijo en la esquina superior izquierda).
+  return (
+    <div className="sticky top-[4.75rem] z-30 mx-auto max-w-7xl px-6 pt-4">
+      {source === 'demo' ? (
+        <div
+          role="status"
+          data-testid="catalog-notice-demo"
+          className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-base text-amber-950 shadow-sm"
+        >
+          <p>
+            <span aria-hidden="true">⚠️ </span>
+            <strong>Datos de demostración, no son reales.</strong>
+          </p>
+        </div>
+      ) : (
+        <div
+          role="status"
+          data-testid="catalog-notice-saved"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-sky-300 bg-sky-50 px-4 py-3 text-base text-sky-950 shadow-sm"
+        >
+          <p>
+            Mostrando <strong>datos guardados</strong> en este dispositivo: no se pudo
+            actualizar el catálogo.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="min-h-12 rounded-lg bg-sky-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-900"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Marco visual del marketplace: cabecera, KPIs, aviso del origen de los datos, contenido y pie. */
 export function MarketplaceShell({
-  properties,
-  totalArea,
-  avgProductivity,
-  organicCount,
-  usingMockData,
+  source,
+  kpis,
   loading = false,
   onRetry,
   selectedProperty,
@@ -125,37 +204,34 @@ export function MarketplaceShell({
                   <br />
                   Activas
                 </p>
-                {loading ? (
-                  <Skeleton className="mx-auto mt-2 h-8 w-12" />
-                ) : (
-                  <p className="mt-1 text-3xl font-bold text-agro-green">
-                    {properties.length}
-                  </p>
-                )}
+                <KpiValue
+                  loading={loading}
+                  value={kpis?.propertyCount ?? null}
+                  className="text-agro-green"
+                  skeletonClassName="w-12"
+                />
               </div>
               <div className="group flex h-28 w-36 animate-slideInRight cursor-default flex-col items-center justify-center rounded-lg border-2 border-agro-yellow/30 bg-agro-yellow/10 p-3 text-center delay-300 transition-all hover:scale-110 hover:border-agro-yellow hover:shadow-lg">
                 <p className="text-xs font-semibold leading-tight text-gray-700 transition-colors group-hover:text-agro-yellow-ink">
                   Hectáreas
                 </p>
-                {loading ? (
-                  <Skeleton className="mx-auto mt-2 h-8 w-16" />
-                ) : (
-                  <p className="mt-1 text-3xl font-bold text-agro-dark">
-                    {totalArea.toFixed(1)}
-                  </p>
-                )}
+                <KpiValue
+                  loading={loading}
+                  value={kpis ? kpis.totalArea.toFixed(1) : null}
+                  className="text-agro-dark"
+                  skeletonClassName="w-16"
+                />
               </div>
               <div className="group flex h-28 w-36 animate-slideInRight animate-pulseGlowBlue cursor-default flex-col items-center justify-center rounded-lg border border-blue-200 bg-blue-50 p-3 text-center delay-400 transition-all hover:scale-110 hover:shadow-lg">
                 <p className="text-xs font-semibold leading-tight text-blue-800 transition-colors group-hover:text-blue-950">
                   Productividad
                 </p>
-                {loading ? (
-                  <Skeleton className="mx-auto mt-2 h-8 w-12" />
-                ) : (
-                  <p className="mt-1 text-3xl font-bold text-blue-800">
-                    {avgProductivity}%
-                  </p>
-                )}
+                <KpiValue
+                  loading={loading}
+                  value={kpis ? `${kpis.avgProductivity}%` : null}
+                  className="text-blue-800"
+                  skeletonClassName="w-12"
+                />
               </div>
               <div className="group flex h-28 w-36 animate-slideInRight cursor-default flex-col items-center justify-center rounded-lg border-2 border-green-300 bg-green-50 p-3 text-center delay-500 transition-all hover:scale-110 hover:border-lime-400 hover:shadow-lg">
                 <p className="text-xs font-semibold leading-tight text-green-700 transition-colors group-hover:text-lime-400">
@@ -163,37 +239,19 @@ export function MarketplaceShell({
                   <br />
                   Orgánica
                 </p>
-                {loading ? (
-                  <Skeleton className="mx-auto mt-2 h-8 w-12" />
-                ) : (
-                  <p className="mt-1 text-3xl font-bold text-green-700">{organicCount}</p>
-                )}
+                <KpiValue
+                  loading={loading}
+                  value={kpis?.organicCount ?? null}
+                  className="text-green-700"
+                  skeletonClassName="w-12"
+                />
               </div>
             </div>
           </div>
         </div>
       </header>
 
-      {usingMockData && (
-        <div className="mx-auto max-w-7xl px-6 pt-4">
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-          >
-            <p>
-              ⚠️ Mostrando <strong>datos de demostración</strong>: no se pudo conectar con
-              el servicio de productos.
-            </p>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="min-h-10 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-800"
-            >
-              Reintentar conexión
-            </button>
-          </div>
-        </div>
-      )}
+      <CatalogNotice source={source} onRetry={onRetry} />
 
       <main className="mx-auto max-w-7xl px-6 pb-8 pt-20">{children}</main>
 
