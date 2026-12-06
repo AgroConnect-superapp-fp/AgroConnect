@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PwaUpdatePrompt } from './PwaUpdatePrompt';
 import type { RegisterServiceWorker } from './usePwaUpdate';
 
+const registerSW = vi.hoisted(() => vi.fn());
+
+// Módulo virtual de vite-plugin-pwa: solo el registro por defecto lo usa.
+vi.mock('virtual:pwa-register', () => ({ registerSW }));
+
 function simulateServiceWorkerSupport(supported: boolean): void {
   if (supported) {
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {} });
@@ -96,5 +101,21 @@ describe('PwaUpdatePrompt', () => {
     expect(screen.queryByTestId('pwa-update-prompt')).not.toBeInTheDocument();
     expect(logSpy).toHaveBeenCalled();
     logSpy.mockRestore();
+  });
+});
+
+describe('PwaUpdatePrompt con el registro por defecto (vite-plugin-pwa)', () => {
+  it('registra el service worker y muestra el aviso cuando la versión nueva espera', async () => {
+    const applyUpdate = vi.fn(async () => undefined);
+    registerSW.mockImplementation((options: { onNeedRefresh: () => void }) => {
+      queueMicrotask(options.onNeedRefresh);
+      return applyUpdate;
+    });
+
+    render(<PwaUpdatePrompt />);
+
+    expect(await screen.findByTestId('pwa-update-prompt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Recargar' }));
+    expect(applyUpdate).toHaveBeenCalledWith(true);
   });
 });

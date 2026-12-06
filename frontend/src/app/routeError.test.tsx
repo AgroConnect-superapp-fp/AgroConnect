@@ -105,6 +105,24 @@ describe('errorElement de las rutas', () => {
     expect(onReload).toHaveBeenCalledTimes(1);
   });
 
+  it('sin `onReload` recarga la ventana del navegador', () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    function Broken(): React.ReactElement {
+      throw new Error('fallo al renderizar');
+    }
+    const router = createMemoryRouter(
+      [{ path: '/', element: <Broken />, errorElement: <RouteErrorScreen /> }],
+      { initialEntries: ['/'] }
+    );
+    render(<RouterProvider router={router} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recargar' }));
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it('las rutas sanas siguen funcionando', () => {
     const router = createMemoryRouter(routes, {
       initialEntries: ['/ruta-que-no-existe'],

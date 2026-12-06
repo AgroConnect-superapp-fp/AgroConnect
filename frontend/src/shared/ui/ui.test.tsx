@@ -177,6 +177,22 @@ describe('Pagination', () => {
     expect(onPageChange).toHaveBeenCalledWith(2);
   });
 
+  it('retrocede con Anterior y no se sale del rango', () => {
+    const onPageChange = vi.fn();
+    const { rerender } = render(
+      <Pagination page={2} pageSize={10} total={25} onPageChange={onPageChange} />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+
+    rerender(
+      <Pagination page={9} pageSize={10} total={25} onPageChange={onPageChange} />
+    );
+    expect(screen.getByText('Página 3 de 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+  });
+
   it('no renderiza nada sin resultados', () => {
     const { container } = render(
       <Pagination page={1} pageSize={10} total={0} onPageChange={vi.fn()} />
@@ -186,6 +202,92 @@ describe('Pagination', () => {
 });
 
 describe('Modal', () => {
+  /** jsdom no implementa showModal/close: se sustituyen para observar su uso. */
+  function stubDialogApi(): {
+    showModal: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+  } {
+    const prototype = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+    const showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    });
+    const close = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    });
+    prototype['showModal'] = showModal;
+    prototype['close'] = close;
+    return { showModal, close };
+  }
+
+  afterEach(() => {
+    const prototype = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+    delete prototype['showModal'];
+    delete prototype['close'];
+  });
+
+  it('abre y cierra el diálogo nativo cuando cambia `open`', () => {
+    const { showModal, close } = stubDialogApi();
+    const { rerender } = render(
+      <Modal open={false} title="Detalle" onClose={vi.fn()}>
+        Contenido
+      </Modal>
+    );
+    expect(showModal).not.toHaveBeenCalled();
+
+    rerender(
+      <Modal open title="Detalle" onClose={vi.fn()}>
+        Contenido
+      </Modal>
+    );
+    expect(showModal).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Modal open={false} title="Detalle" onClose={vi.fn()}>
+        Contenido
+      </Modal>
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin showModal degrada a abrir el diálogo con el atributo `open`', () => {
+    const { rerender } = render(
+      <Modal open title="Detalle" onClose={vi.fn()}>
+        Contenido
+      </Modal>
+    );
+    expect(document.querySelector('dialog')).toHaveAttribute('open');
+
+    rerender(
+      <Modal open={false} title="Detalle" onClose={vi.fn()}>
+        Contenido
+      </Modal>
+    );
+    expect(document.querySelector('dialog')).not.toHaveAttribute('open');
+  });
+
+  it('Escape (evento cancel) y el clic en el fondo piden cerrar, y el pie se muestra', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open title="Detalle" onClose={onClose} footer={<button>Aceptar</button>}>
+        Contenido
+      </Modal>
+    );
+    const dialog = document.querySelector('dialog') as HTMLDialogElement;
+
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    // Un clic dentro del contenido no cierra.
+    fireEvent.click(screen.getByText('Contenido'));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Aceptar' })).toBeInTheDocument();
+  });
+
   it('expone un diálogo con nombre accesible y cierra con su botón', () => {
     const onClose = vi.fn();
     render(
@@ -199,6 +301,18 @@ describe('Modal', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar diálogo' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useToast', () => {
+  it('falla con un mensaje claro fuera de <ToastProvider>', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(() => render(<ToastHarness />)).toThrow(
+      'useToast debe usarse dentro de <ToastProvider>'
+    );
+
+    error.mockRestore();
   });
 });
 

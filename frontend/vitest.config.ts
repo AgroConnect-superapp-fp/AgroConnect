@@ -31,6 +31,16 @@ export default defineConfig({
         'src/app/guards.tsx',
         'src/types/**/*.ts',
         'src/utils/**/*.ts',
+        // Ampliación por fases del alcance del umbral (H1): solo lo que ya tiene
+        // pruebas de comportamiento con jsdom y Testing Library, con `fetch`
+        // simulado en la frontera. Fase 1: componentes compartidos, vista del
+        // catálogo, PWA y avisos globales.
+        'src/shared/**/*.tsx',
+        'src/features/marketplace/catalogView.ts',
+        'src/pwa/*.{ts,tsx}',
+        'src/app/AppStatus.tsx',
+        'src/app/ConnectionNotice.tsx',
+        'src/app/RouteErrorScreen.tsx',
       ],
       exclude: [
         'src/**/*.test.*',
