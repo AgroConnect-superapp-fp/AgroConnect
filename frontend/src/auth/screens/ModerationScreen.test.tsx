@@ -117,6 +117,46 @@ describe('ModerationScreen: cola de pendientes', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/products/pending');
   });
 
+  it('muestra la foto del producto, su cultivo, el área y la fecha de publicación', async () => {
+    fetchMock.mockImplementation(async () =>
+      envelope([
+        pendingProduct({
+          images: [{ publicId: 'agroconnect/foto-1', alt: 'Cafetal al amanecer' }],
+        }),
+      ])
+    );
+
+    renderModeration();
+
+    const item = await screen.findByTestId('moderation-item-p1');
+    const photo = within(item).getByRole('img', { name: 'Cafetal al amanecer' });
+    expect(photo.getAttribute('src')).toContain('agroconnect/foto-1');
+    expect(item).toHaveTextContent('Marta Gómez · Salento, Quindío');
+    expect(item).toHaveTextContent('Café · 10 ha · productividad 80%');
+    expect(item).toHaveTextContent(
+      new Date('2026-12-01T10:00:00.000Z').toLocaleDateString('es-CO')
+    );
+  });
+
+  it('sin foto ni fecha muestra el marcador y no inventa datos; un cultivo desconocido va tal cual', async () => {
+    fetchMock.mockImplementation(async () =>
+      envelope([
+        pendingProduct({
+          createdAt: undefined,
+          crop: 'quinoa' as Product['crop'],
+          images: [],
+        }),
+      ])
+    );
+
+    renderModeration();
+
+    const item = await screen.findByTestId('moderation-item-p1');
+    expect(within(item).queryByRole('img')).not.toBeInTheDocument();
+    expect(item).toHaveTextContent('quinoa · 10 ha · productividad 80%');
+    expect(item).not.toHaveTextContent('/');
+  });
+
   it('con la cola vacía lo dice', async () => {
     fetchMock.mockImplementation(async () => envelope([]));
 

@@ -49,6 +49,10 @@ export default defineConfig({
         'src/features/marketplace/components/MarketplaceShell.tsx',
         'src/features/marketplace/components/ResultsList.tsx',
         'src/components/ui/PropertyDetailModal.tsx',
+        // Fase 3: pantallas con pruebas de componente (portada, panel y moderación).
+        'src/auth/screens/WelcomeScreen.tsx',
+        'src/auth/screens/DashboardScreen.tsx',
+        'src/auth/screens/ModerationScreen.tsx',
       ],
       exclude: [
         'src/**/*.test.*',
