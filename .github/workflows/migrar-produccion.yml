@@ -1,0 +1,117 @@
+name: Migrar producción (Prisma)
+
+# D7: las migraciones de producción eran manuales (`render.yaml` no tiene
+# preDeployCommand en el plan gratuito y el CI solo migra la base de pruebas).
+# Este workflow, solo manual, aplica `prisma migrate deploy` y comprueba el
+# resultado con `prisma migrate status`. Procedimiento, requisitos y rollback:
+# docs/runbook-migraciones-produccion.md.
+#
+# Falla cerrado: sin el secreto del ambiente, fuera de `main` o ante cualquier
+# error de Prisma, el job termina en rojo y no se asume que algo se migró.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Dos migraciones a la vez sobre la misma base son un riesgo: se encolan.
+concurrency:
+  group: migrar-produccion
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+  # Debe coincidir con DATABASE_SCHEMA de render.yaml. Prisma 7 usa esta variable
+  # (prisma.config.ts) y sobrescribe el `?schema=` de la URL; sin ella migraría
+  # en `public`.
+  DATABASE_SCHEMA: agroconnect
+  HUSKY: "0"
+
+jobs:
+  migrar:
+    name: Migrar producción
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # ACCIÓN HUMANA, fuera del repositorio (runbook §2): el ambiente `production`
+    # debe existir con «Deployment branches» limitado a `main` y, si el plan lo
+    # permite, un revisor. El secreto DATABASE_URL_MIGRACIONES vive SOLO en este
+    # ambiente: conexión directa (sin pooler en modo transacción) con un rol que
+    # pueda hacer DDL sobre el schema `agroconnect`.
+    environment: production
+    steps:
+      - name: Exigir ejecución desde main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Las migraciones de producción solo se ejecutan desde main (rama actual: $GITHUB_REF_NAME)."
+          exit 1
+
+      # El secreto se entrega solo a los pasos que lo usan: nunca a `npm ci`,
+      # que ejecuta los scripts de instalación de todas las dependencias.
+      - name: Exigir el secreto de conexión (falla cerrado)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_MIGRACIONES }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Falta el secreto DATABASE_URL_MIGRACIONES en el ambiente production. No se migra nada."
+            exit 1
+          fi
+          # El repositorio es público y sus logs también: Prisma imprime el host
+          # de la base. Se enmascara antes de ejecutar cualquier comando.
+          case "$DATABASE_URL" in
+            *@*)
+              host="${DATABASE_URL##*@}"
+              host="${host%%[:/?]*}"
+              if [ "${#host}" -ge 4 ]; then
+                echo "::add-mask::$host"
+              fi
+              ;;
+          esac
+          echo "Secreto de conexión presente; schema destino: $DATABASE_SCHEMA"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # Caché de motores de Prisma y reintentos de `npm ci`: misma razón que en ci.yml.
+      - name: Restaurar caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            prisma-engines-${{ runner.os }}-
+
+      - name: Instalar dependencias (monorepo)
+        run: |
+          for intento in 1 2 3; do
+            if npm ci; then
+              exit 0
+            fi
+            echo "::warning::npm ci falló (intento $intento de 3)"
+            if [ "$intento" -lt 3 ]; then
+              sleep $((intento * 20))
+            fi
+          done
+          echo "::error::npm ci falló en los 3 intentos"
+          exit 1
+
+      - name: Aplicar las migraciones pendientes (prisma migrate deploy)
+        run: npm run prisma:deploy
+        working-directory: apps/api
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_MIGRACIONES }}
+
+      # Sale con código 1 si queda alguna migración sin aplicar, si el historial
+      # divergió o si hay una migración fallida.
+      - name: Verificar el estado (prisma migrate status)
+        run: npm run prisma:status
+        working-directory: apps/api
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_MIGRACIONES }}
