@@ -29,8 +29,9 @@ const ONE_TIME_TOKEN_TABLES = {
  * demás valores viajan como parámetros vinculados.
  *
  * Los instantes se envían como texto ISO-8601 con `Z` y se convierten con
- * `::timestamptz`: llegan al servidor como instantes absolutos, sin que nadie
- * los interprete en una zona local.
+ * `::timestamptz`. Las columnas `expira_en` son `timestamptz` (E5), así que
+ * cada comparación es entre instantes absolutos y no depende de la zona de la
+ * sesión.
  */
 export class PrismaExpiredTokenPurger implements ExpiredTokenPurger {
   private readonly schema: string;

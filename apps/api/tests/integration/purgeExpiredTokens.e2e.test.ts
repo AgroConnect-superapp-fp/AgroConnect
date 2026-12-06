@@ -295,16 +295,16 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
         `INSERT INTO "${schema}"."refresh_tokens"
            (id, user_id, token_hash, family_id, generation, expira_en, revocado)
          VALUES
-           ('${randomUUID()}', '${userId}', 'alt-vencido', '${randomUUID()}', 0, '2001-01-30 00:00:00', false),
-           ('${randomUUID()}', '${userId}', 'alt-vigente', '${family}', 0, '2001-02-02 00:00:00', false)`,
+           ('${randomUUID()}', '${userId}', 'alt-vencido', '${randomUUID()}', 0, '2001-01-30T00:00:00Z', false),
+           ('${randomUUID()}', '${userId}', 'alt-vigente', '${family}', 0, '2001-02-02T00:00:00Z', false)`,
       );
       await prisma.$executeRawUnsafe(
         `INSERT INTO "${schema}"."password_reset_tokens" (id, user_id, token_hash, expira_en)
-         VALUES ('${randomUUID()}', '${userId}', 'alt-pr', '2001-01-30 00:00:00')`,
+         VALUES ('${randomUUID()}', '${userId}', 'alt-pr', '2001-01-30T00:00:00Z')`,
       );
       await prisma.$executeRawUnsafe(
         `INSERT INTO "${schema}"."email_verification_tokens" (id, user_id, token_hash, expira_en)
-         VALUES ('${randomUUID()}', '${userId}', 'alt-ev', '2001-01-30 00:00:00')`,
+         VALUES ('${randomUUID()}', '${userId}', 'alt-ev', '2001-01-30T00:00:00Z')`,
       );
       const publicBefore = await prisma.refreshToken.count({ where: { userId } });
 
