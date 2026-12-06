@@ -1,3 +1,4 @@
+import { isWithinColombiaBounds } from '../../../../shared/domain/colombiaBounds';
 import { DomainError } from '../../../../shared/errors/errors';
 import type {
   Product,
@@ -79,6 +80,16 @@ export class PublishProductUseCase {
       command.lng > 180
     ) {
       throw new DomainError('VALIDATION_ERROR', 'Coordenadas inválidas', 422);
+    }
+
+    // La base exige la caja de Colombia (CHECK products_coordinates_colombia_check):
+    // se rechaza aquí con un 422 antes de llegar a ella.
+    if (!isWithinColombiaBounds(command.lat, command.lng)) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        'Las coordenadas del producto deben estar dentro de Colombia',
+        422,
+      );
     }
 
     if (command.images.length > 6) {
