@@ -132,6 +132,7 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@index([userId, revoked])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -230,6 +231,7 @@ model PasswordResetToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
   @@map("password_reset_tokens")
 }
 
@@ -244,6 +246,7 @@ model EmailVerificationToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
   @@map("email_verification_tokens")
 }
 

@@ -145,3 +145,32 @@ carpeta `agroconnect/smoke` sea escribible. El límite real de tamaño de archiv
 - Secretos solo en el proveedor, nunca en Git.
 - Backup automático y prueba de restauración.
 - Rate limiting y cookies `Secure` ya están configurados en la API.
+
+## 10. Mantenimiento: purga de tokens vencidos
+
+Los refresh tokens y los tokens de recuperación de contraseña y de verificación
+de correo caducan pero no se borran solos. `npm run purge:tokens` los elimina por
+lotes (1.000 filas por sentencia, hasta 500 lotes por tabla y corrida) y conserva:
+
+- todo token vigente y todo refresh token de una familia con una sesión activa;
+- los refresh tokens revocados hasta 7 días después de su vencimiento: son la
+  evidencia para investigar un reuso (robo de sesión). No existe una columna con
+  la fecha de revocación, así que la ventana se cuenta desde el vencimiento.
+
+La aplicación no lo agenda: programa el comando fuera de ella, una vez al día y
+en horas de poco uso. Solo necesita la base (no requiere secretos JWT, SMTP ni
+CORS). Con el cron del host, desde un checkout con dependencias de desarrollo:
+
+```bash
+15 3 * * * cd /srv/agroconnect && DATABASE_URL='<url>' DATABASE_SCHEMA=agroconnect npm run purge:tokens -w @agroconnect/api >> /var/log/agroconnect-purge.log 2>&1
+```
+
+En una plataforma gestionada (por ejemplo, un cron job de Render) usa el mismo
+comando como tarea programada, con `DATABASE_URL` y `DATABASE_SCHEMA` como
+variables de esa tarea.
+
+Cada corrida escribe una línea JSON con `refreshTokens`, `passwordResetTokens`,
+`emailVerificationTokens`, `total`, `batches` y `durationMs`, y termina con
+código 1 si falla. La advertencia «alcanzó el máximo de lotes» indica que quedan
+tokens vencidos: ejecútalo de nuevo. Es seguro repetirlo o ejecutar dos corridas
+a la vez (`FOR UPDATE SKIP LOCKED`).
