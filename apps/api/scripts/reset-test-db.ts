@@ -23,6 +23,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { scriptPoolConfig } from '../src/prisma/poolConfig';
 
 /**
  * Tablas que nunca se truncan: el historial de migraciones de Prisma y el
@@ -127,7 +128,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const pool = new Pool({ connectionString: url });
+  const pool = new Pool(scriptPoolConfig(url));
   const prisma = new PrismaClient({
     adapter: new PrismaPg(pool, { schema }),
   });

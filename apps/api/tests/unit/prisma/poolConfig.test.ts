@@ -6,9 +6,12 @@ import {
   POOL_CONNECTION_TIMEOUT_MS,
   POOL_IDLE_TIMEOUT_MS,
   POOL_STATEMENT_TIMEOUT_MS,
+  SESSION_TIME_ZONE_STATEMENT,
   attachPoolHandlers,
   buildPoolConfig,
+  scriptPoolConfig,
   searchPathStatement,
+  setSessionTimeZone,
 } from '../../../src/prisma/poolConfig';
 
 const URL_DE_PRUEBA = 'postgresql://agroconnect:clave-de-prueba@localhost:5432/agroconnect_test';
@@ -70,20 +73,37 @@ describe('searchPathStatement (A6)', () => {
   });
 });
 
-describe('buildPoolConfig: search_path en cada conexión nueva (A6)', () => {
-  it('onConnect ejecuta SET search_path y la conexión no se entrega hasta que termina', async () => {
+describe('buildPoolConfig: search_path y zona horaria en cada conexión nueva (A6)', () => {
+  it('onConnect ejecuta SET search_path y SET TIME ZONE antes de entregar la conexión', async () => {
     const config = buildPoolConfig({ connectionString: URL_DE_PRUEBA, schema: 'agroconnect' });
-    let terminada = false;
+    let terminadas = 0;
     const query = jest.fn().mockImplementation(async () => {
       await new Promise((resolve) => setImmediate(resolve));
-      terminada = true;
+      terminadas += 1;
     });
 
     await config.onConnect?.(clienteFalso(query));
 
-    expect(query).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledWith('SET search_path TO "agroconnect", public');
-    expect(terminada).toBe(true);
+    expect(query.mock.calls).toEqual([
+      ['SET search_path TO "agroconnect", public'],
+      ["SET TIME ZONE 'UTC'"],
+    ]);
+    // Las dos sentencias terminaron antes de que `onConnect` devolviera.
+    expect(terminadas).toBe(2);
+  });
+
+  it('la zona horaria es UTC y no depende de la zona del servidor', () => {
+    expect(SESSION_TIME_ZONE_STATEMENT).toBe("SET TIME ZONE 'UTC'");
+  });
+
+  it('si fijar la zona horaria falla, el error llega a quien pidió la conexión', async () => {
+    const config = buildPoolConfig({ connectionString: URL_DE_PRUEBA, schema: 'agroconnect' });
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockRejectedValueOnce(new Error('zona rechazada'));
+
+    await expect(config.onConnect?.(clienteFalso(query))).rejects.toThrow('zona rechazada');
   });
 
   it('si el SET falla, el error llega a quien pidió la conexión (pg-pool la descarta)', async () => {
@@ -101,8 +121,31 @@ describe('buildPoolConfig: search_path en cada conexión nueva (A6)', () => {
     await config.onConnect?.(clienteFalso(primera));
     await config.onConnect?.(clienteFalso(segunda));
 
-    expect(primera).toHaveBeenCalledWith('SET search_path TO "agroconnect", public');
-    expect(segunda).toHaveBeenCalledWith('SET search_path TO "agroconnect", public');
+    for (const query of [primera, segunda]) {
+      expect(query).toHaveBeenCalledWith('SET search_path TO "agroconnect", public');
+      expect(query).toHaveBeenCalledWith("SET TIME ZONE 'UTC'");
+    }
+  });
+});
+
+describe('scriptPoolConfig (scripts y seed)', () => {
+  it('solo agrega la conexión y la zona horaria: sin límites de tiempo ni search_path', async () => {
+    const config = scriptPoolConfig(URL_DE_PRUEBA);
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+
+    expect(config).toEqual({ connectionString: URL_DE_PRUEBA, onConnect: setSessionTimeZone });
+    await config.onConnect?.(clienteFalso(query));
+    expect(query.mock.calls).toEqual([["SET TIME ZONE 'UTC'"]]);
+  });
+});
+
+describe('setSessionTimeZone (scripts y seed)', () => {
+  it('solo fija la zona horaria: no cambia el search_path ni los límites de tiempo', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+
+    await setSessionTimeZone(clienteFalso(query));
+
+    expect(query.mock.calls).toEqual([["SET TIME ZONE 'UTC'"]]);
   });
 });
 

@@ -40,6 +40,7 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
 import { assertPasswordPolicy, hashPassword } from '../scripts/lib/password';
+import { scriptPoolConfig } from '../src/prisma/poolConfig';
 
 interface RoleSeed {
   readonly nombre: string;
@@ -430,9 +431,10 @@ export async function runSeed(): Promise<SeedReport> {
   }
 
   // `pg` no entiende el parámetro `?schema=` de Prisma, así que el schema se
-  // fija con `search_path` en la propia conexión.
+  // fija con `search_path` en la propia conexión. La zona horaria (UTC) se fija
+  // en `onConnect`, no en `options`, que algunos poolers rechazan.
   const pool = new Pool({
-    connectionString,
+    ...scriptPoolConfig(connectionString),
     options: `-c search_path=${schema}`,
   });
 

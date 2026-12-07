@@ -41,6 +41,34 @@ export function searchPathStatement(schema: string): string {
   return `SET search_path TO "${schema}", public`;
 }
 
+/**
+ * Sentencia que fija la zona horaria de la sesión en UTC.
+ *
+ * El adaptador de Prisma (`@prisma/adapter-pg`) escribe cada `Date` como texto UTC
+ * y lee cada `timestamptz` suponiendo que la sesión está en UTC: reemplaza el
+ * desfase del texto por `+00:00`. Si la sesión usa otra zona (la zona del
+ * servidor, `ALTER DATABASE ... SET timezone`, `ALTER ROLE ...`, `PGTZ`), los
+ * instantes de las columnas `timestamptz` (`audit_events.occurred_at` y las demás
+ * columnas de instante) se leen desplazados esas horas, sin ningún error. Nada
+ * impedía esa configuración; ahora cada conexión la fija.
+ *
+ * Mismo mecanismo y mismo supuesto que `search_path`: un `SET` de sesión en
+ * `onConnect`, no el parámetro de arranque `options=-c timezone=UTC`, que algunos
+ * poolers rechazan. Supone conexiones de sesión: un pooler en modo transacción
+ * (PgBouncer en `transaction`) no conserva los `SET` entre transacciones.
+ */
+export const SESSION_TIME_ZONE_STATEMENT = "SET TIME ZONE 'UTC'";
+
+/**
+ * `onConnect` mínimo para los scripts operativos y el seed: solo fija la zona
+ * horaria. No usan `buildPoolConfig` porque este también acota las sentencias a
+ * 10 s (`statement_timeout`), un límite pensado para peticiones HTTP que cambiaría
+ * el comportamiento de una purga o de un seed.
+ */
+export async function setSessionTimeZone(client: ClientBase): Promise<void> {
+  await client.query(SESSION_TIME_ZONE_STATEMENT);
+}
+
 export interface PoolSettings {
   readonly connectionString: string;
   /** Schema de la aplicación (`DATABASE_SCHEMA`); ya validado por `env.ts`. */
@@ -95,12 +123,22 @@ export type PoolOptions = Omit<PoolConfig, 'onConnect'> & {
 };
 
 /**
+ * Opciones del `Pool` de un script operativo o del seed: la conexión y la zona
+ * horaria en UTC (`setSessionTimeZone`). Se devuelve como `PoolOptions` porque
+ * `@types/pg` declara `onConnect` como `void` aunque `pg-pool` espera la promesa.
+ */
+export function scriptPoolConfig(connectionString: string): PoolOptions {
+  return { connectionString, onConnect: setSessionTimeZone };
+}
+
+/**
  * Opciones del `Pool` de `pg` que usa Prisma (driver adapter).
  *
  * Es una función pura (sin conexión) para poder comprobar las opciones en
  * pruebas unitarias.
  *
- * `onConnect` fija el `search_path` de CADA conexión nueva ANTES de que el
+ * `onConnect` fija el `search_path` y la zona horaria (UTC, ver
+ * `SESSION_TIME_ZONE_STATEMENT`) de CADA conexión nueva ANTES de que el
  * pool la entregue, así que ninguna consulta puede ejecutarse sin él. Se usa
  * en lugar de `pool.on('connect', ...)`: ese evento no espera al `SET`, la
  * primera consulta de la aplicación llega con el cliente ya ocupado (`pg` 8.23
@@ -124,6 +162,7 @@ export function buildPoolConfig(settings: PoolSettings): PoolOptions {
     statement_timeout: POOL_STATEMENT_TIMEOUT_MS,
     onConnect: async (client) => {
       await client.query(searchPath);
+      await setSessionTimeZone(client);
     },
   };
 }

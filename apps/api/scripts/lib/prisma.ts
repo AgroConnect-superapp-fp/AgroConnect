@@ -17,6 +17,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../../src/generated/prisma/client';
+import { scriptPoolConfig } from '../../src/prisma/poolConfig';
 
 export interface PrismaContext {
   /** Cliente Prisma listo para usar. */
@@ -39,7 +40,8 @@ export interface PrismaContext {
  * correcto, igual que el runtime de la API.
  */
 export function createPrismaContext(connectionString: string, schema: string): PrismaContext {
-  const pool = new Pool({ connectionString });
+  // La sesión va en UTC: el adaptador de Prisma lee y escribe `timestamptz` como UTC.
+  const pool = new Pool(scriptPoolConfig(connectionString));
   const prisma = new PrismaClient({
     adapter: new PrismaPg(pool, { schema }),
   });

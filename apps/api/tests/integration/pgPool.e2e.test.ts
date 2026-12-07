@@ -1,5 +1,7 @@
 import { Pool } from 'pg';
+import { PrismaService } from '../../src/prisma/prisma.service';
 import { attachPoolHandlers, buildPoolConfig } from '../../src/prisma/poolConfig';
+import { createPrismaContext } from '../../scripts/lib/prisma';
 
 /**
  * Pool de `pg` contra PostgreSQL real, con las opciones que usa la API.
@@ -92,6 +94,83 @@ describe('pool de pg contra PostgreSQL real (B10)', () => {
       expect(next.rows[0]?.ok).toBe(1);
     } finally {
       await pool.end();
+    }
+  });
+});
+
+describe('zona horaria de la sesión contra PostgreSQL real (UTC en cada conexión)', () => {
+  let admin: Pool;
+  let database: string;
+
+  /** La base declara una zona distinta de UTC, como podría hacerlo un proveedor o un DBA. */
+  const SERVER_ZONE = 'America/Bogota';
+
+  beforeAll(async () => {
+    admin = new Pool({ connectionString, max: 1 });
+    const { rows } = await admin.query<{ name: string }>('SELECT current_database() AS name');
+    database = (rows[0]?.name ?? '').replace(/"/g, '""');
+    await admin.query(`ALTER DATABASE "${database}" SET timezone TO '${SERVER_ZONE}'`);
+  });
+
+  afterAll(async () => {
+    try {
+      await admin.query(`ALTER DATABASE "${database}" RESET timezone`);
+    } finally {
+      await admin.end();
+    }
+  });
+
+  async function showTimezone(client: {
+    query: (text: string) => Promise<{ rows: Array<Record<string, string>> }>;
+  }): Promise<string | undefined> {
+    const { rows } = await client.query('SHOW timezone');
+    return rows[0]?.['TimeZone'];
+  }
+
+  it('control: una conexión sin la configuración hereda la zona de la base', async () => {
+    const pool = new Pool({ connectionString, max: 1 });
+    try {
+      expect(await showTimezone(pool)).toBe(SERVER_ZONE);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('el pool de la API devuelve UTC aunque la base use otra zona', async () => {
+    const pool = new Pool({ ...buildPoolConfig({ connectionString, schema }), max: 2 });
+    try {
+      // Dos clientes a la vez obligan al pool a abrir dos conexiones nuevas.
+      const [primero, segundo] = await Promise.all([pool.connect(), pool.connect()]);
+      try {
+        expect(await showTimezone(primero)).toBe('UTC');
+        expect(await showTimezone(segundo)).toBe('UTC');
+      } finally {
+        primero.release();
+        segundo.release();
+      }
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('PrismaService (el cliente de la API) trabaja en UTC con la base en otra zona', async () => {
+    const service = new PrismaService();
+    try {
+      await service.onModuleInit();
+      const rows = await service.$queryRaw<Array<{ TimeZone: string }>>`SHOW timezone`;
+
+      expect(rows[0]?.TimeZone).toBe('UTC');
+    } finally {
+      await service.onApplicationShutdown();
+    }
+  });
+
+  it('el pool de los scripts (createPrismaContext) trabaja en UTC con la base en otra zona', async () => {
+    const context = createPrismaContext(connectionString, 'public');
+    try {
+      expect(await showTimezone(context.pool)).toBe('UTC');
+    } finally {
+      await context.close();
     }
   });
 });

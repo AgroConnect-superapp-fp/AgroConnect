@@ -32,6 +32,15 @@ esa base. El `docker-compose.yml` local usa el nombre `agroconnect_dev`; usa
 `agroconnect` en el entorno administrado. Para migraciones se recomienda una conexión directa (sin pooler de
 transacciones).
 
+Cada conexión de la API (y las de los scripts operativos y del seed) arranca con
+`SET search_path` y `SET TIME ZONE 'UTC'`. La zona horaria importa: el adaptador de
+Prisma lee y escribe las columnas `timestamptz` como UTC y, con otra zona en la
+sesión (la del servidor, `ALTER DATABASE ... SET timezone`, `ALTER ROLE`), los
+instantes saldrían desplazados sin ningún error. Son `SET` de sesión (no el
+parámetro de arranque `options`, que algunos poolers rechazan), así que se
+necesita una conexión de sesión: un pooler en modo transacción no conserva los
+`SET` entre transacciones.
+
 ## 2. Variables de entorno de la API
 
 Configurar en el proveedor (Render u otro) sin commitear valores:
