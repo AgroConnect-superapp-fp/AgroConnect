@@ -2,6 +2,7 @@
 import type { Product } from '@agroconnect/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -108,6 +109,21 @@ function createAuth(overrides: Partial<AuthContextValue> = {}): AuthContextValue
     logout: vi.fn(async () => undefined),
     ...overrides,
   };
+}
+
+function producerAuth(): AuthContextValue {
+  return createAuth({
+    status: 'authenticated',
+    usuario: {
+      id: 'productor-1',
+      nombre: 'Marta Gómez',
+      correo: 'marta@example.com',
+      rol: 'productor',
+      estado: 'ACTIVO',
+      verificado: true,
+      fechaRegistro: '2026-01-01T00:00:00.000Z',
+    },
+  });
 }
 
 function renderMarketplace(
@@ -230,20 +246,7 @@ describe('MarketplacePrototype: carga y detalle', () => {
       images: [{ publicId: 'agroconnect/foto-1', alt: 'Foto 1' }],
     });
     fetchMock.mockImplementationOnce(async () => envelope([original]));
-    const client = renderMarketplace(
-      createAuth({
-        status: 'authenticated',
-        usuario: {
-          id: 'productor-1',
-          nombre: 'Marta Gómez',
-          correo: 'marta@example.com',
-          rol: 'productor',
-          estado: 'ACTIVO',
-          verificado: true,
-          fechaRegistro: '2026-01-01T00:00:00.000Z',
-        },
-      })
-    );
+    const client = renderMarketplace(producerAuth());
     fireEvent.click(
       (await screen.findAllByRole('button', { name: 'Ver Detalles y Fotos' }))[0]!
     );
@@ -266,6 +269,37 @@ describe('MarketplacePrototype: carga y detalle', () => {
     expect(cached?.[0]?.images).toHaveLength(2);
     // El detalle sigue abierto con la propiedad actualizada.
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('tras editar una finca, lo que el servidor devuelva después no queda tapado', async () => {
+    const first = { publicId: 'agroconnect/foto-1', alt: 'Foto 1' };
+    const second = { publicId: 'agroconnect/nueva', alt: 'Foto nueva' };
+    const third = { publicId: 'agroconnect/otra', alt: 'Otra foto' };
+    const original = apiProduct({ images: [first] });
+    fetchMock.mockImplementationOnce(async () => envelope([original]));
+    const client = renderMarketplace(producerAuth());
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Ver Detalles y Fotos' }))[0]!
+    );
+    const dialog = await screen.findByRole('dialog');
+
+    fetchMock.mockImplementationOnce(async () =>
+      envelope({ ...original, images: [first, second] })
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simular subida' }));
+    expect(await screen.findByText('📷 2 fotos')).toBeInTheDocument();
+
+    // Otra persona agrega una foto y el catálogo se vuelve a consultar: la edición
+    // local ya vive en la caché y no debe quedar por encima de lo más nuevo.
+    fetchMock.mockImplementationOnce(async () =>
+      envelope([{ ...original, images: [first, second, third] }])
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.products.all });
+    });
+
+    expect(await screen.findByText('📷 3 fotos')).toBeInTheDocument();
+    expect(screen.queryByText('📷 2 fotos')).not.toBeInTheDocument();
   });
 });
 
@@ -396,6 +430,38 @@ describe('MarketplacePrototype en la sesión de demostración', () => {
     expect((await screen.findAllByText('Finca El Cedro')).length).toBeGreaterThan(0);
     expect(screen.queryByTestId('catalog-notice-demo')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MarketplacePrototype: edición con el catálogo de demostración', () => {
+  it('la foto nueva se superpone a la finca ficticia, que no vive en la caché de consultas', async () => {
+    vi.stubEnv('DEV', true);
+    vi.stubEnv('VITE_ENABLE_DEMO_DATA', 'true');
+    const demoProperty = MOCK_PROPERTIES[0]!;
+    renderMarketplace(producerAuth());
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'Ver Detalles y Fotos' }))[0]!
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(screen.queryByText('📷 3 fotos')).not.toBeInTheDocument();
+
+    fetchMock.mockImplementationOnce(async () =>
+      envelope(
+        apiProduct({
+          id: demoProperty.id,
+          name: demoProperty.name,
+          images: [
+            { publicId: 'agroconnect/uno', alt: 'Uno' },
+            { publicId: 'agroconnect/dos', alt: 'Dos' },
+            { publicId: 'agroconnect/tres', alt: 'Tres' },
+          ],
+        })
+      )
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simular subida' }));
+
+    expect(await screen.findByText('📷 3 fotos')).toBeInTheDocument();
+    expect(screen.getByTestId('catalog-notice-demo')).toBeInTheDocument();
   });
 });
 

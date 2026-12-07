@@ -97,6 +97,8 @@ function App(): React.ReactElement {
   const [showProductiveZones, setShowProductiveZones] = useState(true);
   const [enableDrawing, setEnableDrawing] = useState(true);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  // Ediciones sobre el catálogo de demostración: ese catálogo no vive en la caché de
+  // consultas, así que no hay dónde guardarlas. Con datos reales no se usa.
   const [overrides, setOverrides] = useState<Record<string, Property>>({});
 
   const view = resolveCatalogView({
@@ -109,9 +111,13 @@ function App(): React.ReactElement {
   const viewKind = view.kind;
 
   const properties = useMemo(() => {
-    const source =
-      viewKind === 'demo' ? MOCK_PROPERTIES : viewKind === 'catalog' ? (data ?? []) : [];
-    return source.map((property) => overrides[property.id] ?? property);
+    if (viewKind === 'demo') {
+      return MOCK_PROPERTIES.map((property) => overrides[property.id] ?? property);
+    }
+
+    // Con datos reales manda la caché: `setQueryData` ya recibe las ediciones y una
+    // superposición taparía lo más nuevo que devuelva el servidor.
+    return viewKind === 'catalog' ? (data ?? []) : [];
   }, [data, overrides, viewKind]);
 
   // Las cifras de la cabecera solo existen para datos reales: con el catálogo
@@ -122,10 +128,13 @@ function App(): React.ReactElement {
   );
 
   const handlePropertyUpdated = (updated: Property): void => {
-    setOverrides((current) => ({ ...current, [updated.id]: updated }));
-    queryClient.setQueryData<Property[]>(queryKeys.products.list({}), (current) =>
-      current?.map((property) => (property.id === updated.id ? updated : property))
-    );
+    if (viewKind === 'demo') {
+      setOverrides((current) => ({ ...current, [updated.id]: updated }));
+    } else {
+      queryClient.setQueryData<Property[]>(queryKeys.products.list({}), (current) =>
+        current?.map((property) => (property.id === updated.id ? updated : property))
+      );
+    }
     setSelectedProperty(updated);
   };
 
