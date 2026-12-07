@@ -41,6 +41,11 @@ export interface NewUserData {
   roleId: string;
   roleName: RoleName;
   acceptsDataProcessing: boolean;
+  /**
+   * Versión del texto de autorización que aceptó (`DATA_CONSENT_VERSION`). Si no
+   * viene, la base guarda 'v0-sin-registro' (cuenta creada fuera del formulario).
+   */
+  consentVersion?: string;
 }
 
 export interface RegisterUserData {

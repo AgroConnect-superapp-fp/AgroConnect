@@ -7,6 +7,7 @@ import {
   RoleNotAllowedError,
   RoleNotFoundError,
 } from '../../domain/errors/AuthErrors';
+import { DATA_CONSENT_VERSION } from '../../domain/consent';
 import { Email } from '../../domain/value-objects/Email';
 import { Password } from '../../domain/value-objects/Password';
 import { Documento } from '../../domain/value-objects/Documento';
@@ -130,6 +131,7 @@ export class RegisterUserUseCase {
         roleId: role.id,
         roleName: role.name,
         acceptsDataProcessing: true,
+        consentVersion: DATA_CONSENT_VERSION,
       },
       producerProfile:
         role.requiresProducerProfile() && input.finca
