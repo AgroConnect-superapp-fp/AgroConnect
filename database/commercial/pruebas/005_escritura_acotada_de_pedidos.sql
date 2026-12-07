@@ -243,6 +243,9 @@ SELECT pg_temp.esperar('la línea del pedido pendiente reservó 3 de F (97)', pg
 SELECT pg_temp.esperar('el total del pedido pendiente se recalculó (2 x 15.000 + 3 x 13.000)',
   format('SELECT total FROM pedidos WHERE id_pedido = %s', :ped_pen), 69000);
 
+SELECT pg_temp.debe_fallar('una línea para un pedido que no existe sigue rechazada como clave foránea',
+  format('INSERT INTO detalle_pedido (id_pedido, id_publicacion, cantidad) VALUES (999999999, %s, 1)', :pub_f), '23503');
+
 -- La prueba histórica H08 comprobaba la restricción de unicidad con un pedido aceptado; con la
 -- 005 ese caso lo rechaza antes la regla del estado, así que la restricción se prueba aquí.
 SELECT pg_temp.debe_fallar('una línea repetida (mismo pedido pendiente y misma publicación) sigue rechazada por la restricción de unicidad',
@@ -329,6 +332,19 @@ SELECT pg_temp.esperar_texto('sync: cancelar el pedido sigue aplicándose y devu
   'APPLIED');
 RESET ROLE;
 SELECT pg_temp.esperar('D: PEN reservó 2 y PE3 1 (97); cancelar PE3 devolvió su línea (98)', pg_temp.saldo(:pub_d), 98);
+
+-- ---------------------------------------------------------------------------
+\echo
+\echo '-- La guarda falla cerrada: si su dueño no ve el pedido (FORCE RLS sin BYPASSRLS), rechaza'
+SELECT pg_temp.debe_funcionar('rol temporal sin BYPASSRLS ni políticas como dueño de la función (se deshace con el ROLLBACK)',
+  $q$CREATE ROLE tmp_act5_definer NOLOGIN;
+     GRANT SELECT, UPDATE ON pedidos TO tmp_act5_definer;
+     ALTER FUNCTION fn_exigir_pedido_pendiente() OWNER TO tmp_act5_definer$q$);
+SET LOCAL ROLE agroconnect_app;
+SELECT pg_temp.debe_fallar('guarda sin ver el pedido: línea nueva en un pedido cancelado se rechaza en lugar de dejarla pasar',
+  format('INSERT INTO detalle_pedido (id_pedido, id_publicacion, cantidad) VALUES (%s, %s, 1)', :ped_can, :pub_f), '23503');
+RESET ROLE;
+SELECT pg_temp.esperar('F sigue en 100: la guarda no dejó una reserva huérfana', pg_temp.saldo(:pub_f), 100);
 
 -- ---------------------------------------------------------------------------
 \echo

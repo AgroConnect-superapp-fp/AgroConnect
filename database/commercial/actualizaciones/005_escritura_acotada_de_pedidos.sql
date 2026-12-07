@@ -63,9 +63,11 @@
 --                                        siguen reservadas). Así sigue siendo posible
 --                                        limpiar líneas de pedidos cancelados, y la
 --                                        prueba 004 sigue comprobando que no devuelven nada.
---      Si el pedido ya no existe, la fila no se rechaza: en un INSERT la rechaza la
---      clave foránea, y en un DELETE es la cascada de borrar el pedido (el borrado del
---      pedido lo decide el privilegio de la decisión 1).
+--      Si el pedido no está a la vista: en un DELETE es la cascada de borrar el pedido
+--      y pasa (el borrado del pedido lo decide el privilegio de la decisión 1); en un
+--      INSERT o UPDATE se rechaza con el mismo código de la clave foránea, de modo que
+--      la guarda falla cerrada si su dueño no ve el pedido (FORCE ROW LEVEL SECURITY con
+--      un dueño sin BYPASSRLS, ADR-033 §5.2) y no abierta.
 --      El disparador bloquea la fila del pedido (FOR NO KEY UPDATE) mientras decide:
 --      sin eso, una cancelación concurrente podría liberar el stock sin ver una línea
 --      que otra sesión acaba de agregar, y quedaría una reserva huérfana. El bloqueo
@@ -138,9 +140,19 @@ BEGIN
     WHERE id_pedido = v_pedido
     FOR NO KEY UPDATE;
 
-    -- Sin fila: la clave foránea rechaza la línea nueva, o el pedido se está
-    -- borrando y esta es la cascada.
-    IF FOUND AND v_estado IS DISTINCT FROM 'pendiente' THEN
+    IF NOT FOUND THEN
+      -- DELETE: el pedido se está borrando y esta es la cascada.
+      IF TG_OP = 'DELETE' THEN
+        CONTINUE;
+      END IF;
+      -- INSERT o UPDATE: sin pedido a la vista no hay con qué comprobar. Se rechaza
+      -- igual que la clave foránea, así que si quien ejecuta la función no ve el pedido
+      -- (RLS, con FORCE y un dueño sin BYPASSRLS) la guarda falla cerrada y no abierta.
+      RAISE EXCEPTION 'El pedido % no existe o la guarda de líneas no lo ve', v_pedido
+        USING ERRCODE = 'foreign_key_violation';
+    END IF;
+
+    IF v_estado IS DISTINCT FROM 'pendiente' THEN
       RAISE EXCEPTION 'No se pueden agregar, cambiar ni quitar líneas del pedido %: está % y solo un pedido pendiente las admite',
         v_pedido, coalesce(v_estado, 'sin estado')
         USING ERRCODE = 'check_violation';
