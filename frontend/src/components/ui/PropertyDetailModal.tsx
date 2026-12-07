@@ -9,19 +9,69 @@
  * - Dynamic gallery title based on property type (Spanish grammatical gender)
  * - Closes via: Escape key OR explicit close button
  * - Locked backdrop: clicking outside does NOT close the modal
+ * - Focus management: focus moves to the title on open, Tab stays inside the
+ *   dialog, and focus and page scroll are restored on close
  *
  * @see https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
  */
 
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import type { Property, PropertyImage } from '../../types/property';
 import { getCropInfo, getCertificationInfo } from '../../types/property';
 import { getCropFallbackImage } from '../../data/fallbackImages';
 import { getContrastTextColor } from '../../utils/colorContrast';
+import { useAuth } from '../../auth/context/useAuth';
 import { updateProductImages } from '../../services/productsApi';
 import { ApiError } from '../../services/apiClient';
 import { ImageGallery } from './ImageGallery';
 import { ImageUpload } from './ImageUpload';
+
+/** Lo que recibe el foco con Tab dentro del diálogo. */
+const TABBABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function tabbablesIn(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(
+    (element) => {
+      const { display, visibility } = getComputedStyle(element);
+      return (
+        element.closest('[aria-hidden="true"]') === null &&
+        display !== 'none' &&
+        visibility !== 'hidden'
+      );
+    }
+  );
+}
+
+/**
+ * Mantiene Tab y Mayús+Tab dentro del diálogo: `aria-modal` oculta el fondo a los
+ * lectores de pantalla, pero el teclado seguiría llegando a la página de atrás.
+ *
+ * Solo interviene al llegar a un extremo o si el foco no está en un elemento
+ * enfocable del diálogo (por ejemplo, en el título que se enfoca al abrir). En el
+ * resto de casos el navegador mueve el foco como siempre. El botón de cerrar
+ * siempre existe, así que hay al menos un elemento al que volver.
+ */
+function keepTabInside(event: KeyboardEvent, dialog: HTMLElement): void {
+  const tabbables = tabbablesIn(dialog);
+  const position = tabbables.findIndex((element) => element === document.activeElement);
+  const lastPosition = tabbables.length - 1;
+
+  const leavesDialog = event.shiftKey
+    ? position <= 0
+    : position === -1 || position === lastPosition;
+
+  if (leavesDialog) {
+    event.preventDefault();
+    tabbables[event.shiftKey ? lastPosition : 0]?.focus();
+  }
+}
 
 interface PropertyDetailModalProps {
   property: Property;
@@ -38,8 +88,16 @@ export function PropertyDetailModal({
   onClose,
   onPropertyUpdated,
 }: PropertyDetailModalProps): React.ReactElement {
+  const { usuario, isDemo } = useAuth();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [savingImages, setSavingImages] = useState(false);
+  // El API exige sesión y rol (productor propietario o administrador). El
+  // contrato público no expone al propietario, así que la titularidad la
+  // verifica el servidor; aquí solo se ofrece la acción a quien puede tenerla.
+  const canUploadImages =
+    !isDemo && (usuario?.rol === 'productor' || usuario?.rol === 'administrador');
   const existingImageCount = property.images?.length ?? 0;
   const remainingImageSlots = Math.max(0, 6 - existingImageCount);
   const cropInfo = getCropInfo(property.crop);
@@ -91,11 +149,13 @@ export function PropertyDetailModal({
     ]
   );
 
-  // Close on Escape key press (WCAG accessibility requirement)
+  // Close on Escape key press (WCAG accessibility requirement) and keep Tab inside
   const handleKeyDown = useCallback(
     (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         onClose();
+      } else if (event.key === 'Tab' && dialogRef.current) {
+        keepTabInside(event, dialogRef.current);
       }
     },
     [onClose]
@@ -103,17 +163,32 @@ export function PropertyDetailModal({
 
   useEffect(() => {
     document.addEventListener('keydown', handleKeyDown);
-    // Prevent body scroll while modal is open
+
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [handleKeyDown]);
+
+  // Al abrir: guarda el foco y el `overflow` de la página, bloquea el scroll y lleva
+  // el foco al título. Al cerrar los devuelve. Sin dependencias a propósito: si el
+  // padre cambia `onClose` o la propiedad (p. ej. tras guardar fotos), el foco no
+  // debe volver al título.
+  useEffect(() => {
+    const opener = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+
     document.body.style.overflow = 'hidden';
+    titleRef.current?.focus();
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'auto';
+      document.body.style.overflow = previousOverflow;
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus();
+      }
     };
-  }, [handleKeyDown]);
+  }, []);
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999] p-4 backdrop-blur-sm animate-[fadeIn_0.3s_ease-out]"
       role="dialog"
       aria-modal="true"
@@ -123,7 +198,7 @@ export function PropertyDetailModal({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 rounded-full w-8 h-8 flex items-center justify-center transition-all duration-200 z-10 font-bold hover:scale-110 hover:rotate-90 active:scale-95"
+          className="absolute top-4 right-4 bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 rounded-full w-12 h-12 flex items-center justify-center transition-all duration-200 z-10 font-bold hover:scale-110 hover:rotate-90 active:scale-95"
           aria-label="Cerrar modal"
         >
           ✕
@@ -150,38 +225,40 @@ export function PropertyDetailModal({
               )}
             </div>
 
-            <div className="border-t border-gray-200 pt-6 animate-[fadeInUp_0.6s_ease-out_0.2s_both]">
-              <h3 className="text-lg font-bold text-gray-800 mb-3 flex items-center gap-2">
-                📤 Subir Nuevas Fotos
-              </h3>
-              {uploadError && (
-                <p
-                  role="alert"
-                  data-testid="modal-images-error"
-                  className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700"
-                >
-                  {uploadError}
-                </p>
-              )}
-              {savingImages && (
-                <p role="status" className="mb-3 text-sm font-medium text-agro-green">
-                  Guardando imágenes en el producto…
-                </p>
-              )}
-              {remainingImageSlots > 0 ? (
-                <ImageUpload
-                  key={existingImageCount}
-                  folder={`properties/${property.id}`}
-                  tags={[property.crop, property.department.toLowerCase()]}
-                  maxFiles={remainingImageSlots}
-                  onImagesUploaded={(newImages) => void handleImagesUploaded(newImages)}
-                />
-              ) : (
-                <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-600">
-                  Este producto ya tiene el máximo de 6 imágenes.
-                </p>
-              )}
-            </div>
+            {canUploadImages && (
+              <div className="border-t border-gray-200 pt-6 animate-[fadeInUp_0.6s_ease-out_0.2s_both]">
+                <h3 className="text-lg font-bold text-gray-800 mb-3 flex items-center gap-2">
+                  📤 Subir Nuevas Fotos
+                </h3>
+                {uploadError && (
+                  <p
+                    role="alert"
+                    data-testid="modal-images-error"
+                    className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700"
+                  >
+                    {uploadError}
+                  </p>
+                )}
+                {savingImages && (
+                  <p role="status" className="mb-3 text-sm font-medium text-agro-green">
+                    Guardando imágenes en el producto…
+                  </p>
+                )}
+                {remainingImageSlots > 0 ? (
+                  <ImageUpload
+                    key={existingImageCount}
+                    folder={`properties/${property.id}`}
+                    tags={[property.crop, property.department.toLowerCase()]}
+                    maxFiles={remainingImageSlots}
+                    onImagesUploaded={(newImages) => void handleImagesUploaded(newImages)}
+                  />
+                ) : (
+                  <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-600">
+                    Este producto ya tiene el máximo de 6 imágenes.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right Column: Property Details */}
@@ -195,8 +272,10 @@ export function PropertyDetailModal({
               </div>
               <div>
                 <h2
+                  ref={titleRef}
                   id="modal-property-title"
-                  className="text-2xl font-bold text-agro-green leading-tight"
+                  tabIndex={-1}
+                  className="text-2xl font-bold text-agro-green leading-tight focus:outline-none"
                 >
                   {property.name}
                 </h2>
@@ -301,14 +380,6 @@ export function PropertyDetailModal({
                   📞 {property.contact}
                 </p>
               </div>
-            </div>
-
-            {/* Architectural Note */}
-            <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 leading-relaxed animate-[fadeInUp_0.6s_ease-out_0.8s_both] hover:shadow-md transition-shadow duration-300">
-              <strong>💡 Persistencia:</strong> las imágenes subidas se guardan en
-              PostgreSQL mediante `PATCH /api/v1/products/:id`; solo el productor
-              propietario o un administrador puede modificarlas. El nombre de la propiedad
-              determina el título de la galería según su género gramatical en español.
             </div>
           </div>
         </div>

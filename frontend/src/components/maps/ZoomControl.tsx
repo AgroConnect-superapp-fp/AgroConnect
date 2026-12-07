@@ -16,6 +16,7 @@
 import { useEffect } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { devLog } from '../../utils/devLog';
 
 /**
  * Configuration options for the custom zoom control.
@@ -63,7 +64,7 @@ export function CustomZoomControl({
       try {
         zoomControl.remove();
       } catch (error) {
-        console.warn('CustomZoomControl cleanup warning:', error);
+        devLog('CustomZoomControl cleanup warning:', error);
       }
     };
   }, [map, position, zoomInText, zoomInTitle, zoomOutText, zoomOutTitle]);

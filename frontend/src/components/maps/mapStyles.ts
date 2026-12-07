@@ -454,23 +454,21 @@ export const popupStyles = {
     padding: 0,
   } satisfies CSSProperties,
 
+  /**
+   * Zona táctil del cierre: 48×48 px (SPEC §3). Es transparente y centra el
+   * círculo visible de 24 px, que queda donde estaba (top/right 10 px).
+   */
   closeButton: {
-    top: '10px',
-    right: '10px',
-    width: '24px',
-    height: '24px',
-    borderRadius: '50%',
-    background: 'white',
-    border: '1px solid #e5e7eb',
-    color: '#6B7280',
-    fontSize: '12px',
-    fontWeight: 'bold',
-    lineHeight: 1,
+    top: '-2px',
+    right: '-2px',
+    width: '48px',
+    height: '48px',
+    background: 'transparent',
+    border: 'none',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     cursor: 'pointer',
-    boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
     padding: 0,
   } satisfies CSSProperties,
 

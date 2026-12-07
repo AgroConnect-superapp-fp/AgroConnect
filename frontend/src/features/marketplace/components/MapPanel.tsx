@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
 import type { Property } from '../../../types/property';
 import { ErrorBoundary } from '../../../components/ui/ErrorBoundary';
 import { Button } from '../../../shared/ui/Button';
+import { devLog } from '../../../utils/devLog';
 import { FiltersPanel } from './FiltersPanel';
 
 const PropertyMap = lazy(() =>
@@ -27,7 +28,8 @@ function MapLoadingFallback(): React.ReactElement {
 }
 
 function handleMapError(error: Error): void {
-  console.error('[Marketplace] Error en el mapa:', error);
+  // El ErrorBoundary ya lo reporta con `reportClientError` (opt-in).
+  devLog('[Marketplace] Error en el mapa:', error);
 }
 
 const MOBILE_QUERY = '(max-width: 767px)';
@@ -76,6 +78,8 @@ interface MapPanelProps {
   properties: Property[];
   showProductiveZones: boolean;
   enableDrawing: boolean;
+  /** Ver `FiltersPanel`: sin `POST /plots` el dibujo solo se ofrece en la demo. */
+  drawingAvailable: boolean;
   onToggleProductiveZones: () => void;
   onToggleDrawing: () => void;
   onPolygonCreated: (coordinates: [number, number][]) => void;
@@ -86,6 +90,7 @@ export function MapPanel({
   properties,
   showProductiveZones,
   enableDrawing,
+  drawingAvailable,
   onToggleProductiveZones,
   onToggleDrawing,
   onPolygonCreated,
@@ -108,6 +113,7 @@ export function MapPanel({
         <FiltersPanel
           showProductiveZones={showProductiveZones}
           enableDrawing={enableDrawing}
+          drawingAvailable={drawingAvailable}
           onToggleProductiveZones={onToggleProductiveZones}
           onToggleDrawing={onToggleDrawing}
         />
@@ -119,7 +125,7 @@ export function MapPanel({
             <PropertyMap
               properties={properties}
               showProductiveZones={showProductiveZones}
-              enableDrawing={enableDrawing}
+              enableDrawing={drawingAvailable && enableDrawing}
               onPolygonCreated={onPolygonCreated}
             />
           </Suspense>

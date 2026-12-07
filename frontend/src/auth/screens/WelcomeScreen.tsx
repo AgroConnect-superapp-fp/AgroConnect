@@ -60,8 +60,7 @@ export function WelcomeScreen({
               🚀 Explorar la demo (sin registro)
             </Button>
             <p className="text-center text-xs text-gray-500">
-              El registro e inicio de sesión requieren el backend local; la demo permite
-              recorrer el mercado con datos de ejemplo.
+              Recorre el mercado con datos de ejemplo, sin crear una cuenta.
             </p>
           </>
         )}

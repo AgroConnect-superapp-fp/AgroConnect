@@ -18,6 +18,7 @@
 
 import { useEffect } from 'react';
 import { useMap } from 'react-leaflet';
+import { devLog } from '../../utils/devLog';
 import L from 'leaflet';
 
 /**
@@ -168,7 +169,7 @@ export function ResetViewControl({
       try {
         control.remove();
       } catch (error) {
-        console.warn('ResetViewControl cleanup warning:', error);
+        devLog('ResetViewControl cleanup warning:', error);
       }
     };
   }, [map, center, zoom, position, title, label]);

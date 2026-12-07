@@ -93,7 +93,7 @@ function SearchControl({
             }
           })
           .catch((error) => {
-            console.warn('[AgroConnect] ⚠️ Place fetch failed:', error);
+            devLog('[AgroConnect] ⚠️ Place fetch failed:', error);
           });
       }
     };
@@ -119,6 +119,10 @@ function SearchControl({
           provider: provider as unknown as never,
           style: 'bar',
           searchLabel: '¿Qué estás buscando?',
+          // La política de uso de Nominatim prohíbe el autocompletado desde el
+          // cliente: sin esto, cada tecla (cada 250 ms) consulta nominatim.openstreetmap.org.
+          // La búsqueda se hace solo al enviar el formulario.
+          autoComplete: false,
           autoClose: false,
           showMarker: false,
           animateZoom: true,
@@ -126,6 +130,14 @@ function SearchControl({
           notFoundMessage: 'No se encontró ninguna opción, busca nuevamente !!!',
           ...escapedResultFormat,
         });
+
+        // leaflet-geosearch 4.4.0 solo crea `resultList` con el autocompletado
+        // activo, pero `onSubmit` siempre llama a `resultList.clear()`: sin este
+        // doble, Enter lanza «Cannot read properties of undefined (reading
+        // 'clear')» y la búsqueda no hace nada. Se verifica con la librería real
+        // en PropertyMapToolbar.test.tsx.
+        const geosearch = control as unknown as { resultList?: { clear: () => void } };
+        geosearch.resultList ??= { clear: () => undefined };
 
         map.addControl(control as unknown as L.Control);
         devLog('[AgroConnect] ✅ SearchControl added to map');
@@ -174,7 +186,7 @@ function SearchControl({
                     }
                   })
                   .catch((error) => {
-                    console.warn('[AgroConnect] ⚠️ Place search failed:', error);
+                    devLog('[AgroConnect] ⚠️ Place search failed:', error);
                   });
               }
             };
@@ -188,7 +200,7 @@ function SearchControl({
           subtree: true,
         });
       } catch (error) {
-        console.error('[AgroConnect] ❌ Error initializing SearchControl:', error);
+        devLog('[AgroConnect] ❌ Error initializing SearchControl:', error);
       }
     };
 

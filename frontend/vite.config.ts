@@ -15,15 +15,22 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { RUNTIME_CACHING, SW_LIFECYCLE } from './scripts/sw-runtime-caching.mjs';
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      // El registro del SW no debe bloquear el primer paint (LCP).
-      injectRegister: 'script-defer',
+      // «prompt»: la versión nueva queda esperando y la app avisa «Hay una nueva
+      // versión, recarga para actualizar» (src/pwa). Con `autoUpdate` el SW se
+      // activaba solo a mitad de sesión y las pantallas diferidas de la pestaña
+      // abierta pedían chunks que el despliegue nuevo ya no tiene.
+      registerType: 'prompt',
+      // El registro lo hace `virtual:pwa-register`, importado de forma diferida
+      // por `src/pwa/usePwaUpdate.ts`: no bloquea el primer paint (LCP) ni suma
+      // al bundle de arranque.
+      injectRegister: false,
       includeAssets: [
         'favicon.svg',
         'favicon.ico',
@@ -53,34 +60,15 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Ciclo de vida y rutas de caché compartidos con generate-sw.mjs, que
+        // genera el SW final. Ver scripts/sw-runtime-caching.mjs.
+        ...SW_LIFECYCLE,
         cleanupOutdatedCaches: true,
         // El precache final lo genera scripts/generate-sw.mjs después del build;
         // Workbox no puede globear los assets en este entorno.
         globPatterns: [],
         navigateFallback: '/index.html',
-        runtimeCaching: [
-          {
-            // Imágenes del marketplace: se cachean tras la primera visita.
-            urlPattern: /^https:\/\/res\.cloudinary\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'cloudinary-images',
-              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            // Tiles del mapa: caché de una semana para conectividad rural.
-            urlPattern:
-              /^https:\/\/([a-d]\.)?(tile\.openstreetmap\.org|tile\.opentopomap\.org|basemaps\.cartocdn\.com)\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'map-tiles',
-              expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 7 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        runtimeCaching: RUNTIME_CACHING,
       },
     }),
   ],

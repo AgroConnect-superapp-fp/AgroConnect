@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { PublicOnly, RequireAuth, RequireRole, SessionGate } from './guards';
+import { RouteErrorScreen } from './RouteErrorScreen';
 import {
   DashboardRoute,
   ForgotPasswordRoute,
@@ -27,6 +28,9 @@ import {
 export const routes: RouteObject[] = [
   {
     element: <SessionGate />,
+    // Sin `errorElement`, un `import()` fallido mostraría el «Unexpected
+    // Application Error!» de React Router con el stack.
+    errorElement: <RouteErrorScreen />,
     children: [
       {
         element: <SuspenseGate />,

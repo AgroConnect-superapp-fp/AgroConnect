@@ -34,13 +34,13 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
 
-      // Leaflet y plugins tienen tipos deficientes, permitimos `any` en esos archivos
-      '@typescript-eslint/no-explicit-any': 'off',
+      // SPEC §12.2 prohíbe `any`: `no-explicit-any` y `no-empty-object-type` vienen
+      // activas en `tseslint.configs.recommended` (hoy hay 0 usos). Los tipos
+      // deficientes de Leaflet se resuelven con `unknown` y guardas de tipo.
       '@typescript-eslint/no-unused-vars': [
         'warn',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
-      '@typescript-eslint/no-empty-object-type': 'off',
 
       // SPEC §12: prohibido console.log en producción. Se permite el logger
       // de desarrollo (devLog) y los errores/avisos legítimos.

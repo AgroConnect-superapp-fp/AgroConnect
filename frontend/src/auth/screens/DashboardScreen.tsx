@@ -95,7 +95,7 @@ export function DashboardScreen({
               variant="ghost"
               data-testid="dashboard-profile"
               onClick={onOpenProfile}
-              className="!min-h-10 !px-3 !py-2 text-sm"
+              className="!px-3 !py-2 text-sm"
             >
               Mi perfil
             </Button>
@@ -103,7 +103,7 @@ export function DashboardScreen({
               variant="ghost"
               data-testid="dashboard-logout"
               onClick={() => void handleLogout()}
-              className="!min-h-10 !px-3 !py-2 text-sm"
+              className="!px-3 !py-2 text-sm"
             >
               Cerrar sesión
             </Button>
@@ -136,7 +136,7 @@ export function DashboardScreen({
               type="button"
               aria-label="Cerrar mensaje"
               onClick={onDismissSuccessBanner}
-              className="min-h-8 min-w-8 rounded-full text-emerald-900 hover:bg-emerald-100"
+              className="min-h-12 min-w-12 rounded-full text-emerald-900 hover:bg-emerald-100"
             >
               ✕
             </button>

@@ -28,8 +28,9 @@ export function createQueryClient(): QueryClient {
       queries: {
         staleTime: 0,
         retry: shouldRetry,
-        // En conectividad rural el fallback demo debe aparecer rápido; el
-        // backoff exponencial por defecto (1 s, 2 s…) retrasaba el LCP.
+        // En conectividad rural el estado de error o los datos guardados deben
+        // aparecer rápido; el backoff exponencial por defecto (1 s, 2 s…)
+        // retrasaba el LCP.
         retryDelay: RETRY_DELAY_MS,
         refetchOnWindowFocus: false,
       },

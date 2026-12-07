@@ -1,13 +1,15 @@
 import type { Product, ProductsQuery, PublishProductInput } from '@agroconnect/contracts';
 import type { Property, PropertyImage } from '../types/property';
 import { apiRequest } from './apiClient';
+import { devLog } from '../utils/devLog';
 
 /**
  * Tiempo máximo para la consulta del marketplace.
  *
  * La API responde en milisegundos en condiciones normales. El límite evita
- * que un backend caído deje la UI en `LoadingScreen`; al vencer se devuelve
- * `[]` y `MarketplacePrototype` activa el fallback de datos demo.
+ * que un backend caído deje la UI en `LoadingScreen`; al vencer la consulta
+ * falla y `MarketplacePrototype` muestra el estado de error con «Reintentar»
+ * (o los datos guardados, si ya había una respuesta real en la caché).
  */
 const PRODUCTS_TIMEOUT_MS = 5_000;
 const DEFAULT_LIMIT = 100;
@@ -38,9 +40,8 @@ function toProperty(product: Product): Property {
 /**
  * Lista los productos del marketplace desde `GET /api/v1/products`.
  *
- * Devuelve `[]` ante cualquier fallo para que el consumidor aplique el
- * fallback demo existente; no propaga el error porque el marketplace es una
- * vista pública y debe degradar con gracia.
+ * Propaga el error: la UI debe distinguir una API caída de un catálogo vacío,
+ * y nunca sustituir una por datos ficticios.
  */
 export async function fetchProducts(
   filters: Partial<ProductsQuery> = {}
@@ -63,9 +64,8 @@ export async function fetchProducts(
     );
     return products.map(toProperty);
   } catch (error) {
-    console.error('[Products API] Error:', error);
-    // La UI debe distinguir un catálogo vacío de una API caída. El fallback
-    // demo solo se activa cuando esta promesa se rechaza.
+    devLog('[Products API] Error:', error);
+    // La UI debe distinguir un catálogo vacío de una API caída.
     throw error;
   }
 }
