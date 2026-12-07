@@ -126,6 +126,26 @@ function producerAuth(): AuthContextValue {
   });
 }
 
+/** Tarjeta de un cultivo dentro de la sección «Distribución por Tipo de Cultivo». */
+function cropCard(section: HTMLElement, cropName: string): HTMLElement {
+  const card = within(section).getByText(cropName).closest('.group');
+  if (!(card instanceof HTMLElement)) {
+    throw new Error(`No hay tarjeta del cultivo ${cropName}`);
+  }
+  return card;
+}
+
+async function findCropDistribution(): Promise<HTMLElement> {
+  const heading = await screen.findByRole('heading', {
+    name: /Distribución por Tipo de Cultivo/,
+  });
+  const section = heading.closest('section');
+  if (!section) {
+    throw new Error('La distribución por cultivo no está en una sección');
+  }
+  return section;
+}
+
 function renderMarketplace(
   auth: AuthContextValue = createAuth(),
   client = new QueryClient({
@@ -300,6 +320,40 @@ describe('MarketplacePrototype: carga y detalle', () => {
 
     expect(await screen.findByText('📷 3 fotos')).toBeInTheDocument();
     expect(screen.queryByText('📷 2 fotos')).not.toBeInTheDocument();
+  });
+});
+
+describe('MarketplacePrototype: distribución por cultivo', () => {
+  it('con datos reales cuenta las fincas de cada cultivo y marca el más frecuente', async () => {
+    fetchMock.mockImplementation(async () =>
+      envelope([
+        apiProduct({ id: 'real-1', crop: 'coffee' }),
+        apiProduct({ id: 'real-2', crop: 'coffee' }),
+        apiProduct({ id: 'real-3', crop: 'banana' }),
+      ])
+    );
+
+    renderMarketplace();
+
+    const section = await findCropDistribution();
+    expect(cropCard(section, 'Café')).toHaveTextContent('2 fincas');
+    expect(cropCard(section, 'Café')).toHaveTextContent('⭐ Top');
+    expect(cropCard(section, 'Banano')).toHaveTextContent('1 finca');
+    expect(cropCard(section, 'Banano')).not.toHaveTextContent('Top');
+    expect(within(section).queryByText('Cacao')).not.toBeInTheDocument();
+  });
+
+  it('en la sesión de demostración la calcula sobre el catálogo ficticio y marca los empates', async () => {
+    renderMarketplace(createAuth({ status: 'authenticated', isDemo: true }));
+
+    const section = await findCropDistribution();
+    // Café y cacao tienen dos fincas cada uno en el catálogo ficticio.
+    expect(cropCard(section, 'Café')).toHaveTextContent('2 fincas');
+    expect(cropCard(section, 'Café')).toHaveTextContent('⭐ Top');
+    expect(cropCard(section, 'Cacao')).toHaveTextContent('2 fincas');
+    expect(cropCard(section, 'Cacao')).toHaveTextContent('⭐ Top');
+    expect(cropCard(section, 'Arroz')).toHaveTextContent('1 finca');
+    expect(cropCard(section, 'Arroz')).not.toHaveTextContent('Top');
   });
 });
 
