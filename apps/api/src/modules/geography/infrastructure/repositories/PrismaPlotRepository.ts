@@ -130,7 +130,7 @@ export class PrismaPlotRepository implements PlotRepository {
       FROM plots
       WHERE farmer_id = ${farmerId}::uuid
         AND deleted_at IS NULL
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, id DESC
       LIMIT ${pagination.limit}
       OFFSET ${pagination.offset}
     `;
