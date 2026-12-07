@@ -24,12 +24,35 @@ describe.each(['UTC', 'Asia/Tokyo'])(
     let sandbox: MigrationSandbox;
     let roleId: string;
 
+    /**
+     * Deja `users.fecha_registro` como `timestamp` (UTC sin zona), el tipo de las
+     * cuentas antiguas. `applyBefore` ya aplica `convert_timestamps_to_timestamptz`
+     * (su número es menor) y la columna llega como `timestamptz`; con la tabla vacía
+     * la conversión inversa no depende de la zona de la sesión. Así cada caso fija
+     * el tipo con el que llega la migración, en lugar de heredar el de las previas.
+     */
+    async function restoreLegacyRegisteredType(): Promise<void> {
+      const column = await sandbox.client.query<{ data_type: string }>(
+        `SELECT data_type FROM information_schema.columns
+          WHERE table_schema = current_schema() AND table_name = 'users'
+            AND column_name = 'fecha_registro'`,
+      );
+      if (column.rows[0]?.data_type === 'timestamp with time zone') {
+        await sandbox.client.query(
+          `ALTER TABLE users ALTER COLUMN fecha_registro TYPE TIMESTAMP(3)
+           USING fecha_registro AT TIME ZONE 'UTC'`,
+        );
+      }
+    }
+
     async function insertLegacyUsers(): Promise<void> {
+      // `$7::timestamp` en las dos columnas: `actualizado_en` ya es `timestamptz` tras
+      // `convert_timestamps_to_timestamptz` y un mismo parámetro no puede deducir dos tipos.
       for (const [index, [email, iso]] of REGISTERED.entries()) {
         await sandbox.client.query(
           `INSERT INTO users (id, nombre_completo, documento, correo, celular, password_hash, rol_id,
                             acepta_tratamiento_datos, fecha_registro, actualizado_en)
-         VALUES ($1, $2, $3, $4, $5, 'hash', $6, true, $7, $7)`,
+         VALUES ($1, $2, $3, $4, $5, 'hash', $6, true, $7::timestamp, $7::timestamp)`,
           [
             randomUUID(),
             `Cuenta ${index}`,
@@ -74,6 +97,7 @@ describe.each(['UTC', 'Asia/Tokyo'])(
         `SELECT id FROM roles WHERE nombre = 'productor'`,
       );
       roleId = role.rows[0]?.id ?? '';
+      await restoreLegacyRegisteredType();
       await insertLegacyUsers();
     });
 
