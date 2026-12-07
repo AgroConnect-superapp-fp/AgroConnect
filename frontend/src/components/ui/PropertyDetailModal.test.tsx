@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../../auth/context/authContext';
+import { buildAuthValue } from '../../test/authValue';
 import type { PublicUser, RoleName } from '../../auth/types';
 import type { Property } from '../../types/property';
 import { PropertyDetailModal } from './PropertyDetailModal';
@@ -34,20 +35,6 @@ function user(rol: RoleName): PublicUser {
   };
 }
 
-function createAuth(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
-  return {
-    status: 'anonymous',
-    restored: false,
-    isDemo: false,
-    usuario: null,
-    login: vi.fn(async () => undefined),
-    register: vi.fn(async () => undefined),
-    loginDemo: vi.fn(),
-    logout: vi.fn(async () => undefined),
-    ...overrides,
-  };
-}
-
 function renderModal(auth: AuthContextValue, onClose = vi.fn()): void {
   render(
     <AuthContext.Provider value={auth}>
@@ -60,7 +47,7 @@ afterEach(cleanup);
 
 describe('PropertyDetailModal: subida de fotos', () => {
   it('no ofrece subir fotos a un visitante sin sesión', () => {
-    renderModal(createAuth());
+    renderModal(buildAuthValue());
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.queryByText(/Subir Nuevas Fotos/)).not.toBeInTheDocument();
@@ -70,7 +57,7 @@ describe('PropertyDetailModal: subida de fotos', () => {
   it.each<RoleName>(['comprador_b2c', 'comprador_b2b', 'transportista'])(
     'no la ofrece al rol %s: el API exige productor o administrador',
     (rol) => {
-      renderModal(createAuth({ status: 'authenticated', usuario: user(rol) }));
+      renderModal(buildAuthValue({ status: 'authenticated', usuario: user(rol) }));
 
       expect(screen.queryByText(/Subir Nuevas Fotos/)).not.toBeInTheDocument();
     }
@@ -78,7 +65,7 @@ describe('PropertyDetailModal: subida de fotos', () => {
 
   it('no la ofrece en la sesión de demostración', () => {
     renderModal(
-      createAuth({
+      buildAuthValue({
         status: 'authenticated',
         isDemo: true,
         usuario: user('comprador_b2c'),
@@ -89,7 +76,7 @@ describe('PropertyDetailModal: subida de fotos', () => {
   });
 
   it.each<RoleName>(['productor', 'administrador'])('la ofrece al rol %s', (rol) => {
-    renderModal(createAuth({ status: 'authenticated', usuario: user(rol) }));
+    renderModal(buildAuthValue({ status: 'authenticated', usuario: user(rol) }));
 
     expect(
       screen.getByRole('heading', { name: /Subir Nuevas Fotos/ })
@@ -100,7 +87,7 @@ describe('PropertyDetailModal: subida de fotos', () => {
   });
 
   it('no muestra notas técnicas de desarrollo al público', () => {
-    renderModal(createAuth());
+    renderModal(buildAuthValue());
 
     expect(screen.queryByText(/PATCH/)).not.toBeInTheDocument();
     expect(screen.queryByText(/PostgreSQL/)).not.toBeInTheDocument();
@@ -108,7 +95,7 @@ describe('PropertyDetailModal: subida de fotos', () => {
   });
 
   it('sigue mostrando el detalle de la propiedad a todos', () => {
-    renderModal(createAuth());
+    renderModal(buildAuthValue());
 
     expect(
       screen.getByRole('heading', { name: 'Finca La Esperanza' })
@@ -120,7 +107,7 @@ describe('PropertyDetailModal: subida de fotos', () => {
 
 describe('PropertyDetailModal: cierre', () => {
   it('el botón de cierre mide 48×48 px (SPEC §3), no 32', () => {
-    renderModal(createAuth());
+    renderModal(buildAuthValue());
 
     const close = screen.getByRole('button', { name: 'Cerrar modal' });
 
@@ -131,7 +118,7 @@ describe('PropertyDetailModal: cierre', () => {
 
   it('se cierra con el botón y con Escape', () => {
     const onClose = vi.fn();
-    renderModal(createAuth(), onClose);
+    renderModal(buildAuthValue(), onClose);
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar modal' }));
     fireEvent.keyDown(document, { key: 'Escape' });

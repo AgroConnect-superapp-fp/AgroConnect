@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../context/authContext';
+import { buildAuthValue } from '../../test/authValue';
 import type { PublicUser, RoleName } from '../types';
 import { DashboardScreen } from './DashboardScreen';
 
@@ -18,17 +19,11 @@ function user(rol: RoleName, nombre = 'María Fernanda López'): PublicUser {
 }
 
 function createAuth(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
-  return {
+  return buildAuthValue({
     status: 'authenticated',
-    restored: false,
-    isDemo: false,
     usuario: user('productor'),
-    login: vi.fn(async () => undefined),
-    register: vi.fn(async () => undefined),
-    loginDemo: vi.fn(),
-    logout: vi.fn(async () => undefined),
     ...overrides,
-  };
+  });
 }
 
 function renderDashboard(

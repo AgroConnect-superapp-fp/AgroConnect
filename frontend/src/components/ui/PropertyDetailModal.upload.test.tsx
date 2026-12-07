@@ -2,7 +2,8 @@
 import type { Product } from '@agroconnect/contracts';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthContext, type AuthContextValue } from '../../auth/context/authContext';
+import { AuthContext } from '../../auth/context/authContext';
+import { buildAuthValue } from '../../test/authValue';
 import type { PublicUser, RoleName } from '../../auth/types';
 import type { Property, PropertyImage } from '../../types/property';
 
@@ -107,16 +108,7 @@ function user(rol: RoleName): PublicUser {
 }
 
 function renderModal(prop: Property, onPropertyUpdated = vi.fn()) {
-  const auth: AuthContextValue = {
-    status: 'authenticated',
-    restored: false,
-    isDemo: false,
-    usuario: user('productor'),
-    login: vi.fn(async () => undefined),
-    register: vi.fn(async () => undefined),
-    loginDemo: vi.fn(),
-    logout: vi.fn(async () => undefined),
-  };
+  const auth = buildAuthValue({ status: 'authenticated', usuario: user('productor') });
   render(
     <AuthContext.Provider value={auth}>
       <PropertyDetailModal

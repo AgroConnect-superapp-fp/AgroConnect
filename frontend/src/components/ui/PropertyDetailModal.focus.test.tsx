@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../../auth/context/authContext';
+import { buildAuthValue } from '../../test/authValue';
 import type { PublicUser, RoleName } from '../../auth/types';
 import type { Property } from '../../types/property';
 import { PropertyDetailModal } from './PropertyDetailModal';
@@ -47,16 +48,10 @@ function user(rol: RoleName): PublicUser {
 }
 
 function createAuth(rol: RoleName | null): AuthContextValue {
-  return {
+  return buildAuthValue({
     status: rol ? 'authenticated' : 'anonymous',
-    restored: false,
-    isDemo: false,
     usuario: rol ? user(rol) : null,
-    login: vi.fn(async () => undefined),
-    register: vi.fn(async () => undefined),
-    loginDemo: vi.fn(),
-    logout: vi.fn(async () => undefined),
-  };
+  });
 }
 
 /** Página con un botón que abre y cierra el detalle, como el catálogo real. */

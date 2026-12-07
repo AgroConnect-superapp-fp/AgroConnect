@@ -15,6 +15,7 @@ import { AuthContext, type AuthContextValue } from './auth/context/authContext';
 import MarketplacePrototype from './MarketplacePrototype';
 import { MOCK_PROPERTIES } from './data/mockProperties';
 import { queryKeys } from './shared/api/queryKeys';
+import { buildAuthValue } from './test/authValue';
 import type { Property, PropertyImage } from './types/property';
 
 // La subida real a Cloudinary necesita decodificar imágenes y XHR, algo que
@@ -97,22 +98,8 @@ function serviceUnavailable(): Response {
   );
 }
 
-function createAuth(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
-  return {
-    status: 'anonymous',
-    restored: false,
-    isDemo: false,
-    usuario: null,
-    login: vi.fn(async () => undefined),
-    register: vi.fn(async () => undefined),
-    loginDemo: vi.fn(),
-    logout: vi.fn(async () => undefined),
-    ...overrides,
-  };
-}
-
 function producerAuth(): AuthContextValue {
-  return createAuth({
+  return buildAuthValue({
     status: 'authenticated',
     usuario: {
       id: 'productor-1',
@@ -147,7 +134,7 @@ async function findCropDistribution(): Promise<HTMLElement> {
 }
 
 function renderMarketplace(
-  auth: AuthContextValue = createAuth(),
+  auth: AuthContextValue = buildAuthValue(),
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   })
@@ -344,7 +331,7 @@ describe('MarketplacePrototype: distribución por cultivo', () => {
   });
 
   it('en la sesión de demostración la calcula sobre el catálogo ficticio y marca los empates', async () => {
-    renderMarketplace(createAuth({ status: 'authenticated', isDemo: true }));
+    renderMarketplace(buildAuthValue({ status: 'authenticated', isDemo: true }));
 
     const section = await findCropDistribution();
     // Café y cacao tienen dos fincas cada uno en el catálogo ficticio.
@@ -400,7 +387,7 @@ describe('MarketplacePrototype cuando la API falla', () => {
       updatedAt: Date.now() - 120_000,
     });
 
-    renderMarketplace(createAuth(), client);
+    renderMarketplace(buildAuthValue(), client);
 
     const notice = await screen.findByTestId('catalog-notice-saved');
     expect(notice).toHaveTextContent('datos guardados');
@@ -423,7 +410,7 @@ describe('MarketplacePrototype sin conexión', () => {
     });
     client.setQueryData(queryKeys.products.list({}), [savedProperty()]);
 
-    renderMarketplace(createAuth(), client);
+    renderMarketplace(buildAuthValue(), client);
 
     expect(await screen.findByTestId('catalog-notice-saved')).toHaveTextContent(
       'datos guardados'
@@ -448,7 +435,7 @@ describe('MarketplacePrototype sin conexión', () => {
 
 describe('MarketplacePrototype en la sesión de demostración', () => {
   it('muestra el catálogo ficticio con aviso fijo, sin cifras y sin consultar la API', async () => {
-    renderMarketplace(createAuth({ status: 'authenticated', isDemo: true }));
+    renderMarketplace(buildAuthValue({ status: 'authenticated', isDemo: true }));
 
     const notice = await screen.findByTestId('catalog-notice-demo');
     expect(notice).toHaveTextContent('Datos de demostración, no son reales.');
@@ -533,7 +520,7 @@ describe('MarketplacePrototype: dibujo de parcelas', () => {
   });
 
   it('en la sesión de demostración lo ofrece y se puede apagar', async () => {
-    renderMarketplace(createAuth({ status: 'authenticated', isDemo: true }));
+    renderMarketplace(buildAuthValue({ status: 'authenticated', isDemo: true }));
 
     const toggle = await screen.findByRole('button', { name: /Dibujar Parcelas ON/ });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');

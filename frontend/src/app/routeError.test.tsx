@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthContext, type AuthContextValue } from '../auth/context/authContext';
+import { AuthContext } from '../auth/context/authContext';
+import { buildAuthValue } from '../test/authValue';
 
 const CHUNK_ERROR =
   'Failed to fetch dynamically imported module: /assets/js/Marketplace-abc123.js';
@@ -30,16 +31,7 @@ import { reportClientError } from '../shared/observability/reportClientError';
 import { routes } from './routes';
 import { RouteErrorScreen } from './RouteErrorScreen';
 
-const anonymous: AuthContextValue = {
-  status: 'anonymous',
-  restored: false,
-  isDemo: false,
-  usuario: null,
-  login: vi.fn(async () => undefined),
-  register: vi.fn(async () => undefined),
-  loginDemo: vi.fn(),
-  logout: vi.fn(async () => undefined),
-};
+const anonymous = buildAuthValue();
 
 beforeEach(() => {
   // React y React Router registran el error capturado: se silencia el ruido.
