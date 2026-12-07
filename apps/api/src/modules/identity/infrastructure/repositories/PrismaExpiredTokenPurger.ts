@@ -84,31 +84,39 @@ export class PrismaExpiredTokenPurger implements ExpiredTokenPurger {
   }
 
   /**
-   * Un refresh token se borra cuando:
-   * - venció y NO está revocado (sesión abandonada), o
-   * - venció hace más que la ventana de retención y SÍ está revocado
-   *   (se conserva ese tiempo como evidencia de reuso), y
-   * - ningún token de su familia sigue vigente: una sesión activa conserva
-   *   toda su cadena de rotaciones.
+   * Un refresh token se borra cuando se cumple CUALQUIERA de estas reglas:
+   * - Se rotó hace más que la ventana de retención (`rotated_at` anterior al
+   *   corte), aunque su familia siga viva: cada refresh de una sesión activa deja
+   *   una fila rotada y, sin esta regla, la cadena crecería sin límite.
+   * - Venció y NO está revocado (sesión abandonada), o venció hace más que la
+   *   ventana de retención y SÍ está revocado (se conserva ese tiempo como
+   *   evidencia de reuso), y además ningún token de su familia sigue vigente.
+   *
+   * Un token vigente, o rotado dentro de la ventana, se conserva siempre.
    */
   private async purgeRefreshTokens(policy: TokenPurgePolicy, limit: number): Promise<number> {
     const table = this.table('refresh_tokens');
     const now = policy.now.toISOString();
-    const revokedCutoff = new Date(policy.now.getTime() - policy.revokedRetentionMs).toISOString();
+    const retentionCutoff = new Date(
+      policy.now.getTime() - policy.revokedRetentionMs,
+    ).toISOString();
 
     return this.prisma.$executeRaw`
       DELETE FROM ${table}
       WHERE id IN (
         SELECT token.id
         FROM ${table} token
-        WHERE token.expira_en < ${now}::timestamptz
-          AND (token.revocado = false OR token.expira_en < ${revokedCutoff}::timestamptz)
-          AND NOT EXISTS (
-            SELECT 1
-            FROM ${table} live
-            WHERE live.family_id = token.family_id
-              AND live.revocado = false
-              AND live.expira_en >= ${now}::timestamptz
+        WHERE token.rotated_at < ${retentionCutoff}::timestamptz
+          OR (
+            token.expira_en < ${now}::timestamptz
+            AND (token.revocado = false OR token.expira_en < ${retentionCutoff}::timestamptz)
+            AND NOT EXISTS (
+              SELECT 1
+              FROM ${table} live
+              WHERE live.family_id = token.family_id
+                AND live.revocado = false
+                AND live.expira_en >= ${now}::timestamptz
+            )
           )
         ORDER BY token.expira_en
         LIMIT ${limit}

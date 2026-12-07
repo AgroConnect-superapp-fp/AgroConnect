@@ -30,7 +30,7 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
     label: string,
     familyId: string,
     expiresAt: Date,
-    options: { revoked?: boolean; generation?: number } = {},
+    options: { revoked?: boolean; generation?: number; rotatedAt?: Date | null } = {},
   ): Promise<string> {
     const row = await prisma.refreshToken.create({
       data: {
@@ -40,7 +40,9 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
         generation: options.generation ?? 0,
         expiresAt,
         revoked: options.revoked ?? false,
-        rotatedAt: options.revoked ? expiresAt : null,
+        // Por defecto, un token revocado se rotó al vencer; se puede fijar a mano.
+        rotatedAt:
+          options.rotatedAt !== undefined ? options.rotatedAt : options.revoked ? expiresAt : null,
       },
     });
     return row.id;
@@ -137,7 +139,8 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
         },
       );
 
-      // Familia activa: la rotación vieja se conserva porque la sesión sigue viva.
+      // Familia activa: la rotación de hace 30 días se borra aunque la sesión siga
+      // viva (retención desde la rotación); el token vigente de la familia se conserva.
       const activeFamily = family();
       const activeOldRotation = await refresh('familia-activa-vieja', activeFamily, at(-30 * DAY), {
         revoked: true,
@@ -158,14 +161,20 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
         generation: 1,
       });
 
-      purgeable = [abandoned, rotatedOld, revokedPastCutoff, neverRevokedAncient, deadOld].sort();
+      purgeable = [
+        abandoned,
+        rotatedOld,
+        revokedPastCutoff,
+        neverRevokedAncient,
+        deadOld,
+        activeOldRotation,
+      ].sort();
       kept = [
         rotatedRecent,
         live,
         loggedOut,
         expiresExactlyNow,
         revokedAtCutoff,
-        activeOldRotation,
         activeCurrent,
         deadRecent,
       ].sort();
@@ -199,10 +208,10 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
       expect(report).toEqual({
         passwordResetTokens: 2,
         emailVerificationTokens: 4,
-        refreshTokens: 5,
-        total: 11,
-        // password_reset: 2 + vacío; email: 2 + 2 + vacío; refresh: 2 + 2 + 1.
-        batches: 8,
+        refreshTokens: 6,
+        total: 12,
+        // password_reset: 2 + vacío; email: 2 + 2 + vacío; refresh: 2 + 2 + 2 + vacío.
+        batches: 9,
         truncated: false,
       });
 
@@ -212,7 +221,7 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
       );
       expect(await survivors('ev', [...purgeableEmail, ...keptEmail])).toEqual(keptEmail);
 
-      // De todo lo que sembró la suite quedan exactamente 8 + 3 + 1 filas.
+      // De todo lo que sembró la suite quedan exactamente 7 + 3 + 1 filas.
       const remaining = await prisma.$queryRaw<Array<{ total: bigint }>>`
         SELECT (
           (SELECT count(*) FROM refresh_tokens WHERE user_id = ${userId}::uuid) +
@@ -220,7 +229,7 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
           (SELECT count(*) FROM email_verification_tokens WHERE user_id = ${userId}::uuid)
         )::bigint AS total
       `;
-      expect(Number(remaining[0]?.total)).toBe(12);
+      expect(Number(remaining[0]?.total)).toBe(11);
     });
 
     it('es idempotente: una segunda corrida no encuentra nada que borrar', async () => {
@@ -323,6 +332,57 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
       );
       expect(left.map((row) => row.token_hash)).toEqual(['alt-vigente']);
       expect(await prisma.refreshToken.count({ where: { userId } })).toBe(publicBefore);
+    });
+  });
+
+  describe('retención desde la rotación (la cadena de una sesión activa no crece sin límite)', () => {
+    it('borra lo rotado hace más de 7 días aunque la familia siga viva y conserva el resto', async () => {
+      // Una sola familia VIVA (tiene un token vigente) con cinco eslabones.
+      const family = randomUUID();
+      const rotated8DaysAgo = await refresh('rot-hace-8-dias', family, at(-DAY), {
+        revoked: true,
+        rotatedAt: at(-8 * DAY),
+        generation: 0,
+      });
+      // Rotado hace 8 días pero aún no vencido (refresh con vida mayor que la ventana):
+      // solo la regla nueva lo alcanza.
+      const rotated8DaysAgoUnexpired = await refresh(
+        'rot-hace-8-dias-sin-vencer',
+        family,
+        at(3 * DAY),
+        {
+          revoked: true,
+          rotatedAt: at(-8 * DAY),
+          generation: 1,
+        },
+      );
+      const rotated1DayAgo = await refresh('rot-hace-1-dia', family, at(DAY), {
+        revoked: true,
+        rotatedAt: at(-DAY),
+        generation: 2,
+      });
+      // Justo en el corte de 7 días: la comparación es estricta, se conserva.
+      const rotatedAtCutoff = await refresh('rot-en-el-corte', family, at(DAY), {
+        revoked: true,
+        rotatedAt: at(-RETENTION),
+        generation: 3,
+      });
+      const live = await refresh('rot-vigente', family, at(2 * DAY), { generation: 4 });
+
+      const report = await new PurgeExpiredTokensUseCase(
+        new PrismaExpiredTokenPurger(prisma, 'public'),
+      ).execute({ now: NOW, batchSize: 2 });
+
+      expect(report.refreshTokens).toBe(2);
+      expect(
+        await survivors('refresh', [
+          rotated8DaysAgo,
+          rotated8DaysAgoUnexpired,
+          rotated1DayAgo,
+          rotatedAtCutoff,
+          live,
+        ]),
+      ).toEqual([rotated1DayAgo, rotatedAtCutoff, live].sort());
     });
   });
 });

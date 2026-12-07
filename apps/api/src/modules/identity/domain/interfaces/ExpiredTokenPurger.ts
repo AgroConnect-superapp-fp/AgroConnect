@@ -16,9 +16,10 @@ export interface TokenPurgePolicy {
   /** Instante de referencia: un token vence cuando su `expira_en` es anterior. */
   readonly now: Date;
   /**
-   * Cuánto tiempo se conserva, después de vencer, un refresh token revocado.
-   * Es la ventana de auditoría de reuso: permite investigar un incidente de
-   * robo de sesión días después de ocurrido.
+   * Cuánto tiempo se conserva un refresh token revocado (contado desde que
+   * venció) y uno rotado (contado desde su rotación). Es la ventana de
+   * auditoría de reuso: permite investigar un incidente de robo de sesión días
+   * después de ocurrido.
    */
   readonly revokedRetentionMs: number;
 }
@@ -30,9 +31,13 @@ export interface ExpiredTokenPurger {
    * quedan más para esta política.
    *
    * Reglas que debe respetar la implementación para los refresh tokens:
+   * - un token rotado se borra cuando pasaron más de `revokedRetentionMs` desde
+   *   su rotación, aunque su familia siga viva (la cadena de una sesión activa
+   *   no crece sin límite);
    * - un token revocado se conserva hasta `revokedRetentionMs` después de vencer;
-   * - nunca se borra un token de una familia que aún tiene un token vigente
-   *   (una sesión activa conserva su cadena de rotaciones).
+   * - fuera de la regla anterior, no se borra un token de una familia que aún
+   *   tiene un token vigente;
+   * - un token vigente, o rotado dentro de la ventana, nunca se borra.
    */
   purgeBatch(kind: PurgeableTokenKind, policy: TokenPurgePolicy, limit: number): Promise<number>;
 }
