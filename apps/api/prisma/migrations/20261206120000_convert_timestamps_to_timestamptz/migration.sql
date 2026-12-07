@@ -45,6 +45,28 @@
 -- de Prisma lee y escribe `timestamptz` como UTC sin zona y reemplaza el
 -- desfase del texto por `+00:00`; con otra zona de sesión los instantes se
 -- desplazarían. `audit_events.occurred_at` ya dependía de lo mismo.
+--
+-- Espera máxima por los bloqueos: cada ALTER pide ACCESS EXCLUSIVE sobre su
+-- tabla y, mientras espera, las consultas nuevas sobre esa tabla hacen cola
+-- detrás de él. Sin límite, una transacción larga abierta en la base (un
+-- reporte, una sesión olvidada) congelaría la API hasta que terminara. Con
+-- `lock_timeout` de 5 s la migración falla rápido en lugar de esperar para
+-- siempre y se reintenta cuando haya calma.
+--   - `prisma migrate deploy` no ejecuta este archivo dentro de una transacción:
+--     aplica cada sentencia por separado en la misma sesión y cada una se
+--     confirma sola (comprobado con sondas; un archivo con un bloque `DO $$` sí
+--     se ejecuta entero, y este no lo tiene). Por eso se usa `SET` de sesión con
+--     su `RESET` al final y no `SET LOCAL`, que fuera de una transacción no
+--     tendría efecto. Si se agregara un bloque `DO $$` al archivo, el
+--     comportamiento cambia: vuelve a comprobarlo.
+--   - Como cada ALTER se confirma solo, un fallo por `lock_timeout` deja
+--     convertidas las tablas anteriores a la que falló. Para reintentar:
+--     `prisma migrate resolve --rolled-back 20261206120000_convert_timestamps_to_timestamptz`
+--     y `prisma migrate deploy`, con la sesión en UTC (el requisito de arriba).
+--     Volver a convertir una columna que ya es `timestamptz` no cambia el
+--     instante con la sesión en UTC, así que el reintento es seguro.
+
+SET lock_timeout = '5s';
 
 ALTER TABLE "users"
     ALTER COLUMN "fecha_registro" TYPE TIMESTAMPTZ(3) USING "fecha_registro" AT TIME ZONE 'UTC',
@@ -74,3 +96,5 @@ ALTER TABLE "plots"
     ALTER COLUMN "created_at" TYPE TIMESTAMPTZ(3) USING "created_at" AT TIME ZONE 'UTC',
     ALTER COLUMN "updated_at" TYPE TIMESTAMPTZ(3) USING "updated_at" AT TIME ZONE 'UTC',
     ALTER COLUMN "deleted_at" TYPE TIMESTAMPTZ(3) USING "deleted_at" AT TIME ZONE 'UTC';
+
+RESET lock_timeout;

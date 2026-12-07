@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
 import { MigrationSandbox } from '../helpers/migrationSandbox';
 
 /**
@@ -365,6 +366,97 @@ describe('E5: estado final del esquema', () => {
         [sandbox.schema],
       );
       expect(naiveColumns.rows).toEqual([]);
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+});
+
+describe('E5: espera máxima por los bloqueos', () => {
+  /** Segundos de espera que fija la migración (`lock_timeout`) más un margen de arranque. */
+  const GRACE_MS = 12_000;
+
+  it('falla en unos 5 s si otra sesión retiene una tabla, en lugar de esperar para siempre', async () => {
+    const sandbox = await MigrationSandbox.create();
+    const blocker = new Client({ connectionString: process.env['DATABASE_URL'] });
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await sandbox.applyBefore(MIGRATION);
+      await blocker.connect();
+      await blocker.query(`SET search_path TO "${sandbox.schema}", public`);
+      // Otra sesión lee `plots` dentro de una transacción abierta: bloquea el ACCESS EXCLUSIVE.
+      await blocker.query('BEGIN');
+      await blocker.query('LOCK TABLE plots IN ACCESS SHARE MODE');
+
+      const started = Date.now();
+      const outcome = await Promise.race([
+        sandbox.apply(MIGRATION).then(
+          () => 'aplicada sin esperar',
+          (error: unknown) => error,
+        ),
+        new Promise<string>((resolve) => {
+          timer = setTimeout(() => resolve('sigue esperando'), GRACE_MS);
+        }),
+      ]);
+      const elapsed = Date.now() - started;
+
+      // 55P03 = lock_not_available: «canceling statement due to lock timeout».
+      expect(outcome).toMatchObject({ code: '55P03' });
+      expect(elapsed).toBeGreaterThanOrEqual(4_500);
+      expect(elapsed).toBeLessThan(GRACE_MS);
+    } finally {
+      clearTimeout(timer);
+      // Cerrar la sesión bloqueadora suelta el bloqueo y deja limpiar el schema.
+      await blocker.end();
+      await sandbox.dispose();
+    }
+  }, 40_000);
+
+  it('sin bloqueos aplica igual que antes y deja la sesión sin límite de espera', async () => {
+    const sandbox = await MigrationSandbox.create();
+    try {
+      await sandbox.applyBefore(MIGRATION);
+      await sandbox.apply(MIGRATION);
+
+      const setting = await sandbox.client.query<{ lock_timeout: string }>(
+        `SELECT current_setting('lock_timeout') AS lock_timeout`,
+      );
+      // El RESET del final devuelve el valor de la sesión (0 = sin límite).
+      expect(setting.rows[0]?.lock_timeout).toBe('0');
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+});
+
+describe('E5: reintento tras un fallo parcial (sesión en UTC)', () => {
+  it('reaplicar la migración sobre columnas ya convertidas conserva los instantes', async () => {
+    const sandbox = await MigrationSandbox.create('UTC');
+    try {
+      await sandbox.applyBefore(MIGRATION);
+      const role = await sandbox.client.query<{ id: string }>(
+        `SELECT id FROM roles WHERE nombre = 'productor'`,
+      );
+      await sandbox.client.query(
+        `INSERT INTO users (id, nombre_completo, documento, correo, celular, password_hash, rol_id,
+                            acepta_tratamiento_datos, fecha_registro, actualizado_en, correo_verificado_en)
+         VALUES ($1, 'Reintento E5', 'DOC-E5R', 'e5r@example.com', '3000000006', 'hash', $2, true,
+                 '2026-03-01 12:34:56.789', '2024-02-29 23:59:59.999', NULL)`,
+        [randomUUID(), role.rows[0]?.id],
+      );
+
+      // Fallo parcial: las tablas anteriores ya están convertidas y el reintento
+      // vuelve a ejecutar el archivo completo.
+      await sandbox.apply(MIGRATION);
+      await sandbox.reapply(MIGRATION);
+
+      const row = await sandbox.client.query<{ registro: string; actualizado: string }>(
+        `SELECT (extract(epoch FROM fecha_registro) * 1000)::bigint::text AS registro,
+                (extract(epoch FROM actualizado_en) * 1000)::bigint::text AS actualizado
+         FROM users WHERE documento = 'DOC-E5R'`,
+      );
+      expect(Number(row.rows[0]?.registro)).toBe(Date.parse('2026-03-01T12:34:56.789Z'));
+      expect(Number(row.rows[0]?.actualizado)).toBe(Date.parse('2024-02-29T23:59:59.999Z'));
     } finally {
       await sandbox.dispose();
     }
