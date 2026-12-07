@@ -386,4 +386,81 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
       ).toEqual([rotated1DayAgo, rotatedAtCutoff, live].sort());
     });
   });
+
+  describe('el lote respeta su tamaño aunque las estadísticas de la tabla estén desactualizadas', () => {
+    /**
+     * Con estadísticas de una tabla de 1 fila, PostgreSQL puede planificar
+     * `DELETE ... WHERE id IN (SELECT ... LIMIT n FOR UPDATE SKIP LOCKED)` como un
+     * Nested Loop que vuelve a ejecutar la subconsulta por cada fila de la tabla. Las
+     * filas que el mismo DELETE ya borró se saltan al bloquear de nuevo, así que cada
+     * reejecución trae otras `n` filas y el lote borra más de `n` (todas las vencidas si
+     * las más viejas están primero en disco). Esta prueba arma justo esa situación y es
+     * determinista: ningún autovacuum recalcula estadísticas con 10 filas modificadas.
+     */
+    const schema = `purga_lote_${suffix}`;
+    const BATCH = 2;
+    const TABLES = [
+      { kind: 'password_reset', table: 'password_reset_tokens' },
+      { kind: 'email_verification', table: 'email_verification_tokens' },
+      { kind: 'refresh', table: 'refresh_tokens' },
+    ] as const;
+
+    /** Vencen en orden ascendente de `minute`: la fila más vieja es la primera en insertarse. */
+    const EXPIRED = `timestamptz '2001-01-01T00:00:00Z' + (minute || ' minutes')::interval`;
+    const LIVE = `timestamptz '2001-03-01T00:00:00Z'`;
+
+    const insertRows = (
+      table: string,
+      firstMinute: number,
+      lastMinute: number,
+      expiresAt: string,
+      tag: string,
+    ): string => {
+      const refreshColumns = table === 'refresh_tokens' ? ', family_id, generation, revocado' : '';
+      const refreshValues = table === 'refresh_tokens' ? ', gen_random_uuid(), 0, false' : '';
+      return `INSERT INTO "${schema}"."${table}" (id, user_id, token_hash, expira_en${refreshColumns})
+        SELECT gen_random_uuid(), '${userId}'::uuid, '${tag}-' || minute::text, ${expiresAt}${refreshValues}
+        FROM generate_series(${firstMinute}, ${lastMinute}) AS minute
+        ORDER BY minute`;
+    };
+
+    beforeAll(async () => {
+      await prisma.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+      for (const { table } of TABLES) {
+        await prisma.$executeRawUnsafe(
+          `CREATE TABLE "${schema}"."${table}" (LIKE "public"."${table}" INCLUDING ALL)`,
+        );
+      }
+    });
+
+    afterAll(async () => {
+      await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    });
+
+    it.each(TABLES)(
+      '$kind: un lote borra exactamente el tamaño pedido',
+      async ({ kind, table }) => {
+        const target = `"${schema}"."${table}"`;
+        await prisma.$executeRawUnsafe(`TRUNCATE ${target}`);
+        // Una sola fila (la más vieja) y estadísticas calculadas: la base cree que hay 1 fila.
+        await prisma.$executeRawUnsafe(insertRows(table, 0, 0, EXPIRED, 'semilla'));
+        await prisma.$executeRawUnsafe(`ANALYZE ${target}`);
+        // Entran 8 vencidas más, en orden de vencimiento, y 1 vigente, sin recalcular.
+        await prisma.$executeRawUnsafe(insertRows(table, 1, 8, EXPIRED, 'vencido'));
+        await prisma.$executeRawUnsafe(insertRows(table, 9, 9, LIVE, 'vigente'));
+
+        const deleted = await new PrismaExpiredTokenPurger(prisma, schema).purgeBatch(
+          kind,
+          { now: NOW, revokedRetentionMs: RETENTION },
+          BATCH,
+        );
+
+        expect(deleted).toBe(BATCH);
+        const left = await prisma.$queryRawUnsafe<Array<{ total: bigint }>>(
+          `SELECT count(*)::bigint AS total FROM ${target}`,
+        );
+        expect(Number(left[0]?.total)).toBe(10 - BATCH);
+      },
+    );
+  });
 });
