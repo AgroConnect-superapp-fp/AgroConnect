@@ -136,7 +136,9 @@ jobs:
         run: |
           test -f dist/manifest.webmanifest
           test -f dist/sw.js
-          test -f dist/registerSW.js
+          # El registro del service worker va dentro del bundle (`virtual:pwa-register`
+          # con `injectRegister: false`): ya no se emite `dist/registerSW.js`.
+          grep -rlq "serviceWorker" dist/assets/js
 
       - name: Instalar Chromium para el smoke del build
         run: npx playwright install --with-deps chromium
