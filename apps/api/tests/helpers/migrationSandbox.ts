@@ -16,7 +16,10 @@ import { Client } from 'pg';
  * El schema es propio de la instancia (`mig_<hex>`); `public` queda en el
  * `search_path` solo para resolver PostGIS. Cada archivo se envía en una sola
  * llamada (protocolo simple), de modo que PostgreSQL lo ejecuta como una
- * transacción implícita igual que el motor de migraciones.
+ * transacción implícita. OJO: `prisma migrate deploy` NO lo hace así, aplica cada
+ * sentencia por separado y cada una se confirma sola; una prueba de fallo parcial
+ * que dependa de eso debe comprobarse con `migrate deploy` (ver la cabecera de
+ * `20261206120000_convert_timestamps_to_timestamptz`).
  */
 const MIGRATIONS_DIR = path.resolve(__dirname, '../../prisma/migrations');
 
