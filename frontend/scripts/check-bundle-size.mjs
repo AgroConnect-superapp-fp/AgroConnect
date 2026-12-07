@@ -6,7 +6,7 @@
  *
  * "Arranque" es lo que el navegador descarga para pintar la primera pantalla:
  *   - dist/index.html;
- *   - cada <script src> (módulo de entrada y registerSW.js);
+ *   - cada <script src> (módulo de entrada y, si el build lo emite, registerSW.js);
  *   - cada <link rel="modulepreload"> (chunks que la entrada importa de forma
  *     estática);
  *   - cada <link rel="stylesheet"> y <link rel="preload" as="script|style">;
@@ -54,10 +54,25 @@ function parseAttributes(source) {
   return attributes;
 }
 
+/**
+ * Quita los comentarios HTML repitiendo hasta que el texto deje de cambiar: una
+ * sola pasada puede dejar un `<!--` nuevo formado por el texto que rodeaba al
+ * comentario (`<!<!-- x -->--`), y entonces una etiqueta comentada se contaría.
+ */
+function stripHtmlComments(html) {
+  let previous;
+  let current = html;
+  do {
+    previous = current;
+    current = current.replace(/<!--[\s\S]*?-->/g, '');
+  } while (current !== previous);
+  return current;
+}
+
 /** Referencias que index.html carga de inmediato, sin contar comentarios HTML. */
 function findInitialReferences(html) {
   const references = [];
-  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
+  const withoutComments = stripHtmlComments(html);
 
   for (const [, tag, rawAttributes] of withoutComments.matchAll(TAG_RE)) {
     const attributes = parseAttributes(rawAttributes);
