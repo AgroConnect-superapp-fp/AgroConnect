@@ -1,5 +1,11 @@
 name: CI — AgroConnect
 
+# Política de acciones (D10): solo se usan acciones oficiales (`actions/*` y
+# `github/*`), fijadas por etiqueta mayor (`@v7`) y mantenidas por Dependabot
+# (`github-actions`, semanal). No se fijan por SHA: una etiqueta mayor recibe los
+# parches de seguridad del propio GitHub sin un PR por cada uno. Una acción de un
+# tercero sí debe fijarse por SHA completo antes de entrar a este archivo.
+
 on:
   push:
     branches: [main, develop, "feature/**", "hotfix/**"]
@@ -17,14 +23,23 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Permisos mínimos del GITHUB_TOKEN para todos los jobs: ninguno escribe en el
+# repositorio ni en los PR. Un job que necesite más lo declara en su propio bloque.
+permissions:
+  contents: read
+
 env:
   NODE_VERSION: "24"
   DATABASE_URL_TEST: postgresql://agroconnect:agroconnect_dev@localhost:5432/agroconnect_test?schema=public
+  # El `prepare` de la raíz instala los hooks de Git con Husky. En CI no se hacen
+  # commits: HUSKY=0 evita crear frontend/.husky/_ y tocar core.hooksPath.
+  HUSKY: "0"
 
 jobs:
   api:
     name: API (NestJS) — lint, tipos y pruebas
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -52,8 +67,30 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # Los motores de Prisma se descargan en el postinstall de `npm ci`. Esa
+      # descarga falla de forma intermitente (ECONNRESET): se cachea
+      # ~/.cache/prisma (clave = hash del lockfile) y se reintenta `npm ci`.
+      - name: Restaurar caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            prisma-engines-${{ runner.os }}-
+
       - name: Instalar dependencias (monorepo)
-        run: npm ci
+        run: |
+          for intento in 1 2 3; do
+            if npm ci; then
+              exit 0
+            fi
+            echo "::warning::npm ci falló (intento $intento de 3)"
+            if [ "$intento" -lt 3 ]; then
+              sleep $((intento * 20))
+            fi
+          done
+          echo "::error::npm ci falló en los 3 intentos"
+          exit 1
         working-directory: .
 
       - name: Build de contratos compartidos
@@ -68,6 +105,11 @@ jobs:
 
       - name: Type check (0 errores permitidos)
         run: npm run typecheck
+
+      # `tsc --noEmit` no usa tsconfig.build.json: sin este paso, un fallo de
+      # `nest build` (el comando que ejecuta Render) solo aparecía al desplegar.
+      - name: Build (nest build)
+        run: npm run build
 
       - name: Arquitectura (dependency-cruiser)
         run: npm run arch:check
@@ -99,6 +141,7 @@ jobs:
   frontend:
     name: Frontend — lint, tipos y build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: frontend
@@ -112,8 +155,28 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # Caché de motores de Prisma y reintentos de `npm ci`: ver el job `api`.
+      - name: Restaurar caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            prisma-engines-${{ runner.os }}-
+
       - name: Instalar dependencias (monorepo)
-        run: npm ci
+        run: |
+          for intento in 1 2 3; do
+            if npm ci; then
+              exit 0
+            fi
+            echo "::warning::npm ci falló (intento $intento de 3)"
+            if [ "$intento" -lt 3 ]; then
+              sleep $((intento * 20))
+            fi
+          done
+          echo "::error::npm ci falló en los 3 intentos"
+          exit 1
         working-directory: .
 
       - name: Build de contratos compartidos
@@ -132,6 +195,11 @@ jobs:
       - name: Build de producción
         run: npm run build
 
+      # SPEC §10: el arranque (index.html + los JS y CSS que carga de inmediato,
+      # sin los chunks lazy) no puede superar 200 kB gzip. Hoy ronda los 127 kB.
+      - name: Presupuesto de rendimiento (arranque ≤ 200 kB gzip)
+        run: npm run check:bundle
+
       - name: Verificar artefactos PWA
         run: |
           test -f dist/manifest.webmanifest
@@ -144,16 +212,10 @@ jobs:
       - name: Smoke del build de producción
         run: npm run test:preview
 
-      # Bloquea critical. Las 3 HIGH actuales son una cadena dev/build de
-      # Prisma (`prisma → @prisma/config → effect`) sin parche compatible con
-      # Prisma 7; riesgo aceptado y documentado en el acta §5.8. Las HIGH se
-      # reportan, pero no bloquean el pipeline mientras siga vigente la excepción.
-      - name: Auditoría de dependencias (SAST)
-        run: npm audit --audit-level=critical
-
   e2e:
     name: E2E — registro y autenticación
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [api, frontend]
     services:
       postgres:
@@ -179,8 +241,28 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # Caché de motores de Prisma y reintentos de `npm ci`: ver el job `api`.
+      - name: Restaurar caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            prisma-engines-${{ runner.os }}-
+
       - name: Instalar dependencias (monorepo)
-        run: npm ci
+        run: |
+          for intento in 1 2 3; do
+            if npm ci; then
+              exit 0
+            fi
+            echo "::warning::npm ci falló (intento $intento de 3)"
+            if [ "$intento" -lt 3 ]; then
+              sleep $((intento * 20))
+            fi
+          done
+          echo "::error::npm ci falló en los 3 intentos"
+          exit 1
 
       - name: Build de contratos compartidos
         run: npm run build -w @agroconnect/contracts
@@ -215,7 +297,8 @@ jobs:
   deploy:
     name: Deploy a producción (Vercel)
     runs-on: ubuntu-latest
-    needs: [api, frontend, e2e]
+    timeout-minutes: 15
+    needs: [api, frontend, e2e, contracts, alignment, audit]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     env:
       VERCEL_ORG_ID: team_IPTpVtm8CrxhxB4qo8AFvV4j
@@ -246,6 +329,7 @@ jobs:
   alignment:
     name: Alineación de entornos (manifiesto)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
 
@@ -260,6 +344,7 @@ jobs:
   contracts:
     name: Contratos — sincronía OpenAPI ↔ Zod
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -270,11 +355,209 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # Caché de motores de Prisma y reintentos de `npm ci`: ver el job `api`.
+      - name: Restaurar caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            prisma-engines-${{ runner.os }}-
+
       - name: Instalar dependencias (monorepo)
-        run: npm ci
+        run: |
+          for intento in 1 2 3; do
+            if npm ci; then
+              exit 0
+            fi
+            echo "::warning::npm ci falló (intento $intento de 3)"
+            if [ "$intento" -lt 3 ]; then
+              sleep $((intento * 20))
+            fi
+          done
+          echo "::error::npm ci falló en los 3 intentos"
+          exit 1
 
       - name: Verificar que openapi.json coincide con los esquemas Zod
         run: npm run check:drift -w @agroconnect/contracts
 
       - name: Verificar tipos OpenAPI generados
         run: npm run check:api-types -w agroconnect-frontend
+
+  # Antes era el último paso del job frontend y auditaba también las
+  # dependencias de desarrollo: un aviso de una herramienta de build
+  # (cross-spawn, solo Windows) tumbó los PR #123 y #124 sin afectar producción.
+  #
+  # Bloquea critical en las dependencias de PRODUCCIÓN (`--omit=dev`). Las 3 HIGH
+  # actuales son una cadena dev/build de Prisma (`prisma → @prisma/config →
+  # effect`) sin parche compatible con Prisma 7; riesgo aceptado y documentado
+  # en el acta §5.8. Las HIGH se reportan, pero no bloquean el pipeline mientras
+  # siga vigente la excepción. El informe completo (con desarrollo) lo publica,
+  # sin bloquear, .github/workflows/auditoria-semanal.yml.
+  audit:
+    name: Auditoría de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # `npm audit` lee package-lock.json: no hace falta `npm ci` ni descargar
+      # los motores de Prisma, así que el job es rápido y estable.
+      - name: Auditoría de dependencias de producción (SAST)
+        run: npm audit --omit=dev --audit-level=critical
+
+  # D6: `main` solo recibe PR desde `develop` (release) o desde `hotfix/*`
+  # (SPEC §7). Hoy 22 de 37 PR a `main` salieron de otras ramas y nada lo
+  # impedía. Este check no es requerido todavía: el orquestador lo agrega al
+  # ruleset de `main` cuando el equipo lo apruebe.
+  #
+  # `github.head_ref` lo controla quien abre el PR: llega por variable de entorno
+  # y nunca se interpola dentro del script.
+  origen-release:
+    name: Origen de la release (develop o hotfix/*)
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verificar la rama de origen del PR
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "::error::El PR a main viene del fork $HEAD_REPO. Los PR a main salen de develop o de hotfix/* de este repositorio."
+            exit 1
+          fi
+          case "$HEAD_REF" in
+            develop | hotfix/*)
+              echo "Origen válido para main: $HEAD_REF"
+              ;;
+            *)
+              echo "::error::El PR a main sale de '$HEAD_REF'. Solo se aceptan develop o hotfix/*; el resto de las ramas entra por un PR a develop."
+              exit 1
+              ;;
+          esac
+
+  # A6: con DATABASE_SCHEMA=agroconnect (producción) el SQL crudo de
+  # PrismaPlotRepository y PrismaUserRepository usa tablas sin calificar
+  # (`FROM plots`, `UPDATE producer_profiles`) y el adaptador de Prisma solo
+  # califica sus propias consultas: no fija `search_path`. Los demás jobs prueban
+  # únicamente el schema `public`, así que esa rotura no se vería hasta producción.
+  #
+  # Este job repite el job `api` con las tablas en el schema `agroconnect` y con
+  # `search_path = agroconnect, public` en la base (la corrección propuesta para
+  # producción), y ejecuta solo las suites que usan SQL crudo: identity y geography.
+  # `DATABASE_SCHEMA` es la variable que cuenta: el CLI de Prisma la usa en
+  # prisma.config.ts y la API en PrismaPg; el `?schema=` de la URL no basta.
+  #
+  # NO es un check requerido y puede fallar hoy: la corrección de A6 va en otro PR.
+  # Un fallo aquí es información. El log indica en qué paso cae: al aplicar
+  # migraciones (los tipos PostGIS viven en `public`) o en las consultas crudas.
+  api-esquema-agroconnect:
+    name: API — esquema agroconnect
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_SCHEMA: agroconnect
+      DATABASE_URL_ESQUEMA: postgresql://agroconnect:agroconnect_dev@localhost:5432/agroconnect_test?schema=agroconnect
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: agroconnect
+          POSTGRES_PASSWORD: agroconnect_dev
+          POSTGRES_DB: agroconnect_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agroconnect"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # Caché de motores de Prisma y reintentos de `npm ci`: ver el job `api`.
+      - name: Restaurar caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            prisma-engines-${{ runner.os }}-
+
+      - name: Instalar dependencias (monorepo)
+        run: |
+          for intento in 1 2 3; do
+            if npm ci; then
+              exit 0
+            fi
+            echo "::warning::npm ci falló (intento $intento de 3)"
+            if [ "$intento" -lt 3 ]; then
+              sleep $((intento * 20))
+            fi
+          done
+          echo "::error::npm ci falló en los 3 intentos"
+          exit 1
+        working-directory: .
+
+      - name: Build de contratos compartidos
+        run: npm run build -w @agroconnect/contracts
+        working-directory: .
+
+      - name: Generar cliente Prisma
+        run: npm run prisma:generate
+
+      # psql viene en la imagen ubuntu-latest (PostgreSQL 16). libpq no entiende
+      # `?schema=`, por eso se recorta la URL antes de la «?».
+      #
+      # PostGIS se mueve al schema agroconnect ANTES de migrar. La imagen lo instala
+      # en `public`, pero Prisma Migrate, con `?schema=agroconnect`, fija el
+      # `search_path` de su sesión solo a ese schema: sin esto, la primera migración
+      # falla con «type "geography" does not exist». Es el mismo arreglo que hace
+      # falta en una base real que use `DATABASE_SCHEMA` distinto de `public`.
+      - name: Crear el schema agroconnect, mover PostGIS y fijar el search_path
+        run: |
+          psql "${DATABASE_URL_ESQUEMA%%\?*}" -v ON_ERROR_STOP=1 \
+            -c "CREATE SCHEMA IF NOT EXISTS agroconnect" \
+            -c "DROP EXTENSION IF EXISTS postgis CASCADE" \
+            -c "CREATE EXTENSION postgis SCHEMA agroconnect" \
+            -c "ALTER DATABASE agroconnect_test SET search_path = agroconnect, public"
+
+      - name: Aplicar migraciones en el schema agroconnect
+        run: npm run prisma:deploy
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL_ESQUEMA }}
+
+      # Sin --coverage: con un subconjunto de suites el umbral global no aplica.
+      - name: Pruebas de identity y geography con SQL crudo
+        run: >-
+          npm test --
+          tests/unit/identity
+          tests/unit/geography
+          tests/integration/identity
+          tests/integration/profile
+          tests/integration/adminUsers
+          tests/integration/plots
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL_ESQUEMA }}
+          TEST_DATABASE_URL: ${{ env.DATABASE_URL_ESQUEMA }}
+          JWT_ACCESS_SECRET: ci_access_secret_with_at_least_32_characters_ok
+          JWT_REFRESH_SECRET: ci_refresh_secret_with_at_least_32_characters_ok
+          LOG_LEVEL: fatal

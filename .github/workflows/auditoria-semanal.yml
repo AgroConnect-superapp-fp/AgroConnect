@@ -1,0 +1,149 @@
+name: Auditoría semanal de dependencias
+
+# D3: informe completo de `npm audit` (producción + desarrollo), publicado como
+# resumen del job. El informe es informativo: el job falla solo si hay
+# vulnerabilidades `critical` en las dependencias de PRODUCCIÓN (compuerta del
+# último paso). El job bloqueante de cada PR vive en ci.yml (`audit`).
+#
+# Las HIGH de la cadena `prisma → @prisma/config → effect` son una excepción
+# aceptada (acta §5.8): aparecen en el resumen, pero no hacen fallar el job.
+#
+# Los workflows programados solo corren desde la rama predeterminada (main);
+# `workflow_dispatch` permite lanzarlo a mano desde la pestaña Actions.
+on:
+  schedule:
+    - cron: "17 12 * * 1" # lunes 12:17 UTC (07:17 en Colombia)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auditoria:
+    name: Auditoría completa de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      # `npm audit` lee package-lock.json: no hace falta `npm ci`. Sale con 1
+      # cuando encuentra avisos de cualquier severidad, así que aquí no se mira
+      # su código: se ejecuta desde Node y se exige un informe JSON válido. Si
+      # npm no pudo auditar (red, registro), el paso falla en vez de publicar
+      # un resumen vacío.
+      - name: Auditoría completa y resumen en el job
+        run: |
+          node <<'EOF'
+          const { spawnSync } = require('node:child_process');
+          const { appendFileSync } = require('node:fs');
+
+          const NIVELES = ['critical', 'high', 'moderate', 'low', 'info'];
+
+          function auditar(titulo, argumentos) {
+            const resultado = spawnSync('npm', ['audit', '--json', ...argumentos], {
+              encoding: 'utf8',
+              maxBuffer: 64 * 1024 * 1024,
+            });
+            if (resultado.error) {
+              throw new Error(`No se pudo ejecutar npm audit (${titulo}): ${resultado.error.message}`);
+            }
+            let informe;
+            try {
+              informe = JSON.parse(resultado.stdout);
+            } catch {
+              const detalle = resultado.stderr.replace(/\s+/g, ' ').slice(0, 300);
+              throw new Error(`npm audit (${titulo}) no devolvió JSON. stderr: ${detalle}`);
+            }
+            if (!informe.metadata || !informe.metadata.vulnerabilities) {
+              const motivo = informe.error ? JSON.stringify(informe.error) : 'sin metadata';
+              throw new Error(`npm audit (${titulo}) no devolvió un informe válido: ${motivo}`);
+            }
+            console.log(`npm audit (${titulo}): código de salida ${resultado.status}`);
+            return informe;
+          }
+
+          const tabla = (informe) => {
+            const totales = informe.metadata.vulnerabilities;
+            return [
+              '| Severidad | Avisos |',
+              '|---|---:|',
+              ...NIVELES.map((nivel) => `| ${nivel} | ${totales[nivel] ?? 0} |`),
+              `| **Total** | **${totales.total ?? 0}** |`,
+            ].join('\n');
+          };
+
+          const arreglo = (fix) => {
+            if (fix && typeof fix === 'object') {
+              return `${fix.name}@${fix.version}${fix.isSemVerMajor ? ' (cambio mayor)' : ''}`;
+            }
+            return fix ? 'sí (`npm audit fix`)' : 'sin arreglo publicado';
+          };
+
+          function principal() {
+            const completa = auditar('completa', []);
+            const produccion = auditar('producción', ['--omit=dev']);
+
+            const graves = Object.entries(completa.vulnerabilities ?? {})
+              .filter(([, aviso]) => aviso.severity === 'critical' || aviso.severity === 'high')
+              .map(([nombre, aviso]) => {
+                const enProduccion = nombre in (produccion.vulnerabilities ?? {}) ? 'sí' : 'no';
+                const tipo = aviso.isDirect ? 'directa' : 'transitiva';
+                return `| \`${nombre}\` | ${aviso.severity} | ${tipo} | ${enProduccion} | ${arreglo(aviso.fixAvailable)} |`;
+              });
+
+            const criticasEnProduccion = produccion.metadata.vulnerabilities.critical ?? 0;
+            const dependencias = completa.metadata.dependencies ?? {};
+            const resumen = [
+              '## Auditoría semanal de dependencias',
+              '',
+              `Commit \`${(process.env.GITHUB_SHA ?? '').slice(0, 7)}\` en \`${process.env.GITHUB_REF_NAME ?? ''}\` · evento \`${process.env.GITHUB_EVENT_NAME ?? ''}\` · ${dependencias.total ?? '?'} dependencias (${dependencias.prod ?? '?'} de producción)`,
+              '',
+              '### Completa (producción + desarrollo)',
+              '',
+              tabla(completa),
+              '',
+              '### Solo producción (`--omit=dev`)',
+              '',
+              tabla(produccion),
+              '',
+              '### Avisos high y critical (informe completo)',
+              '',
+              graves.length > 0
+                ? [
+                    '| Paquete | Severidad | Tipo | En producción | Arreglo |',
+                    '|---|---|---|---|---|',
+                    ...graves,
+                  ].join('\n')
+                : 'Ninguno.',
+              '',
+              criticasEnProduccion > 0
+                ? `**Compuerta: FALLA** (${criticasEnProduccion} critical en producción).`
+                : '**Compuerta: OK** (0 critical en producción).',
+              '',
+            ].join('\n');
+
+            console.log(resumen);
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${resumen}\n`);
+            }
+          }
+
+          try {
+            principal();
+          } catch (error) {
+            console.error(`::error::${error.message}`);
+            process.exit(1);
+          }
+          EOF
+
+      # Única condición de fallo del workflow: critical en dependencias de
+      # producción (mismo comando que el job `audit` de ci.yml).
+      - name: Compuerta — critical en dependencias de producción
+        run: npm audit --omit=dev --audit-level=critical
