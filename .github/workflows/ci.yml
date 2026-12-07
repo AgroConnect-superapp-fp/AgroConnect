@@ -526,10 +526,18 @@ jobs:
 
       # psql viene en la imagen ubuntu-latest (PostgreSQL 16). libpq no entiende
       # `?schema=`, por eso se recorta la URL antes de la «?».
-      - name: Crear el schema agroconnect y fijar el search_path
+      #
+      # PostGIS se mueve al schema agroconnect ANTES de migrar. La imagen lo instala
+      # en `public`, pero Prisma Migrate, con `?schema=agroconnect`, fija el
+      # `search_path` de su sesión solo a ese schema: sin esto, la primera migración
+      # falla con «type "geography" does not exist». Es el mismo arreglo que hace
+      # falta en una base real que use `DATABASE_SCHEMA` distinto de `public`.
+      - name: Crear el schema agroconnect, mover PostGIS y fijar el search_path
         run: |
           psql "${DATABASE_URL_ESQUEMA%%\?*}" -v ON_ERROR_STOP=1 \
             -c "CREATE SCHEMA IF NOT EXISTS agroconnect" \
+            -c "DROP EXTENSION IF EXISTS postgis CASCADE" \
+            -c "CREATE EXTENSION postgis SCHEMA agroconnect" \
             -c "ALTER DATABASE agroconnect_test SET search_path = agroconnect, public"
 
       - name: Aplicar migraciones en el schema agroconnect
