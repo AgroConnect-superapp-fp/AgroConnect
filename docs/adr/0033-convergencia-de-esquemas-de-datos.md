@@ -4,13 +4,13 @@
 - **Fecha:** 2026-12-05
 - **Decisores:** Equipo AgroConnect (aprobación pendiente por Pull Request; dos revisiones, porque cambia el control de acceso a los datos)
 - **Relacionado:** [ADR-008](0008-monolito-modular.md), [ADR-009](0009-stack-backend-nestjs.md), [ADR-022](0022-marketplace-vitrina.md), [ADR-026](0026-alcance-datos-mvp-vs-modelo-objetivo.md) (sustituida), [ADR-027](0027-control-acceso-datos-rls-mvp.md), [ADR-028](0028-rpo-rto-respaldo-restauracion.md), [ADR-029](0029-ruta-b-modelo-comercial-completo.md), [ADR-030](0030-fuente-unica-sincronizacion-y-ambiente-objetivo.md), ADR-031 (propuesta en el PR #127, §5.3 «Prisma multi-schema»); revisión de datos del 2026-12-05 (hallazgos E1, E2 y E3); Jira SCRUM-23
-- **Convención de citas:** `archivo:línea` sobre el commit `c3d7538` de `develop`. `001`, `002`, `003` y `004` son los archivos `database/commercial/actualizaciones/NNN_*.sql`. Las actualizaciones `002` a `004` y las pruebas de `database/commercial/pruebas/` son nuevas en esta rama y se citan por nombre. Las verificaciones sobre PostgreSQL 16.4 se hicieron el 2026-12-06 y se listan en §10.
+- **Convención de citas:** `archivo:línea` sobre el commit `c3d7538` de `develop`. `001` a `006` son los archivos `database/commercial/actualizaciones/NNN_*.sql`. Las actualizaciones `002` a `006` y las pruebas de `database/commercial/pruebas/` son nuevas en esta rama y se citan por nombre. Las verificaciones sobre PostgreSQL 16.4 se hicieron el 2026-12-06 y se listan en §10.
 
 ## 1. Resumen
 
 AgroConnect tiene dos modelos de datos sin conexión. El de Prisma lo usa la API: 11 modelos, con `users` identificado por UUID. El comercial, en `database/commercial`, tiene 24 tablas del modelo más `sync_events` y `esquema_version`, con claves BIGINT, seguridad por fila (RLS), pedidos, stock, envíos y pagos, y la API no lo toca. Cada uno define a su manera el usuario, el rol y el estado. El rol de base de datos de la API se define de tres formas distintas, y el RLS no obliga al dueño de las tablas.
 
-Se propone converger en Prisma y en `users` (opción B de §4), con ocho pasos (§5.1) y un contrato de roles (§5.2). Cada paso tiene un criterio de salida que se mide con una consulta o un comando (§8). Del paso 6 (triggers de precio y de estados) ya está hecho lo que corresponde al esquema comercial: las actualizaciones `002` a `004`, con pruebas que fallan sin ellas y pasan con ellas. Los otros siete pasos son diseño y esta rama no cambia código para ellos.
+Se propone converger en Prisma y en `users` (opción B de §4), con ocho pasos (§5.1) y un contrato de roles (§5.2). Cada paso tiene un criterio de salida que se mide con una consulta o un comando (§8). Del paso 6 (triggers de precio y de estados) ya está hecho lo que corresponde al esquema comercial: las actualizaciones `002` a `006`, con pruebas que fallan sin ellas y pasan con ellas. Los otros siete pasos son diseño y esta rama no cambia código para ellos.
 
 ## 2. Contexto y problema
 
@@ -50,6 +50,8 @@ Tres documentos usan el nombre `agroconnect_app` para cosas distintas:
 
 Además, las 11 tablas con RLS lo tienen activado y ninguna lo tiene forzado: `ENABLE ROW LEVEL SECURITY` en `security.sql:14-19,155-156`, `security-finance.sql:5-6` y `001:55,164,199`, y `git grep "FORCE ROW"` da 0 coincidencias fuera de los ADR. Si la API se conectara con el rol del runbook (dueño), no le aplicaría ninguna política.
 
+El dueño de las tablas también puede desactivar cualquier freno que viva en un disparador (`ALTER TABLE … DISABLE TRIGGER`). Es el caso del que frena `TRUNCATE` sobre `audit_events` (`audit_events_no_truncate`, migración `20261206150000_block_audit_events_truncate`, commit `befaf6b` de la rama `fix/api-parcelas-cercanas`, que no está en `origin/develop`): el dueño puede apagarlo, y como el RLS sin `FORCE` no le aplica, tampoco lo acotan las políticas. Lo mismo vale para los disparadores de pedidos de las actualizaciones `002` a `006`, y por eso las cargas de historial los apagan de forma deliberada (`database/commercial/README.md`). Lo cierra el contrato de §5.2: el dueño es un rol sin LOGIN que solo asume el migrador, la API se conecta con `agroconnect_api` (no es dueña, no hace DDL y no recibe `TRUNCATE`, que el anexo A.1 no concede) y `FORCE` somete también al dueño a las políticas.
+
 Se probó en PostgreSQL 16.4, con conexiones reales de cada rol, qué ocurre con las piezas del contrato (detalle en §10):
 
 | # | Pregunta | Resultado |
@@ -68,19 +70,28 @@ Se probó en PostgreSQL 16.4, con conexiones reales de cada rol, qué ocurre con
 
 ### 2.3 Reglas de pedidos: lo corregido y lo que falta
 
-La revisión del 2026-12-05 marcó tres huecos en las reglas del esquema comercial. Se reprodujeron con el rol real de la aplicación y se corrigieron en esta rama:
+La revisión del 2026-12-05 marcó tres huecos (a a c) en las reglas del esquema comercial, y la revisión independiente de la rama agregó dos más (d y e). Se reprodujeron con el rol real de la aplicación y se corrigieron en esta rama:
 
 | Hueco (hallazgo E3) | Reproducción con `agroconnect_app` | Corrección | Prueba: sin ella → con ella |
 |---|---|---|---|
 | (a) Nada fija `precio_unitario` desde la publicación (`schema.sql:196`) | El comprador guarda una línea con precio 1 o -5000; el total del pedido queda en 3 o -10.000 | `002_precio_unitario_desde_publicacion.sql` | 2 OK, 18 FALLA, 1 ERROR → 20 OK |
 | (b) Cualquier escritura pone cualquier estado (`001:273-276`) | El comprador lleva su pedido de «pendiente» a «entregado» o reabre uno cancelado; `apply_entity_sync` revive una publicación eliminada | `003_maquina_de_estados.sql` | 29 OK, 36 FALLA, 10 ERROR → 75 OK |
 | (c) La guarda anti doble liberación exige `id_inventario IS NULL` (`integrity.sql:39-42`), y esa columna es NOT NULL (`schema.sql:160`) | Cancelar, reabrir y cancelar un pedido de 7 sobre un saldo de 10 deja el saldo en 17 y luego en 24 | `004_liberacion_idempotente_de_stock.sql` | 19 OK, 8 FALLA, 6 ERROR → 33 OK |
+| (d) Revisión independiente de la rama: el comprador borra pedidos, escribe `pedidos.total` y agrega líneas a pedidos que no están pendientes (R1, R4 y R5, abajo) | Borrar un pedido entregado de 4 unidades devuelve el saldo de 6 a 10; una línea nueva en un pedido cancelado baja el saldo de 10 a 7 y nadie la libera, y en uno entregado el total pasa de 18.000 a 54.000; `UPDATE pedidos SET total = 1` se acepta | `005_escritura_acotada_de_pedidos.sql` | 49 OK, 28 FALLA, 1 ERROR → 78 OK |
+| (e) `apply_entity_sync` con un pedido sin líneas que pasa a aceptado: la excepción de `tg_validar_pedido_con_items` (`integrity.sql:56-65`) salta dentro de la función | 0 eventos guardados y la misma excepción en cada reintento del cliente | `006_sincronizacion_de_pedidos_sin_lineas.sql` | 12 OK, 5 FALLA, 3 ERROR → 20 OK |
 
-Las pruebas viven en `database/commercial/pruebas/` y `ejecutar.sh` las corre sobre una base nueva. La salida de 148 líneas de las pruebas de la verificación del 2026-11-30 es idéntica con la actualización `001` sola y con las cuatro. Quedan tres huecos que las correcciones no cubren; se verificaron sobre el esquema final con `agroconnect_app` y se tratan en el paso 6:
+Las pruebas viven en `database/commercial/pruebas/` y `ejecutar.sh` las corre sobre una base nueva; una prueba solo cuenta si imprime al menos una línea `OK`.
 
-- **R1.** El comprador puede escribir `pedidos.total` directamente (`UPDATE pedidos SET total = 0`). La política `comprador_pedidos` es `FOR ALL` (`security-rls-fix.sql:72-74`) y el total derivado (`ADR-030:16`) no está protegido contra escritura directa.
-- **R2.** La máquina de estados valida la secuencia y no quién la ejecuta. El comprador recorre solo `pendiente → aceptado → enviado → entregado`.
-- **R3.** El comprador puede pedir una publicación pausada: la línea se acepta y el saldo baja.
+**«148 líneas» y «71 históricas» son la misma suite.** `datos-prueba.sql` y `pruebas-postgres.sql` (verificación del 2026-11-30) imprimen 148 líneas: 71 empiezan por `OK` (las comprobaciones, las que cuenta §4) y las otras 77 son encabezados, renglones en blanco y líneas informativas (9, 9, 43 y 16). Con la actualización `001` sola y con las seis la suite da 71 `OK`, 0 `FALLA` y 0 `ERROR`, y las 148 líneas son idénticas salvo una: la de H08 «línea repetida». Sigue en `OK`, pero desde la `005` la rechaza la regla del estado del pedido (PED-0001 está aceptado) y no la restricción de unicidad; la prueba `005` comprueba la restricción por separado.
+
+Quedan seis puntos, todos verificados con `agroconnect_app` y tratados en el paso 6. R1 a R3 se verificaron sobre el esquema con `002` a `004`; R4 y R5 son las dos rutas sin guardar que reportó la revisión de seguridad de la rama; R6 salió al reproducir (e). La `005` cierra R1, R4 y R5 para el rol de la aplicación:
+
+- **R1. Cerrado por la `005`.** El comprador podía escribir `pedidos.total` directamente (`UPDATE pedidos SET total = 0`): la política `comprador_pedidos` es `FOR ALL` (`security-rls-fix.sql:72-74`) y el total derivado (`ADR-030:16`) no estaba protegido contra escritura directa. Ahora el rol solo tiene `UPDATE (estado, direccion_entrega)`.
+- **R2. Abierto.** La máquina de estados valida la secuencia y no quién la ejecuta. El comprador recorre solo `pendiente → aceptado → enviado → entregado`.
+- **R3. Abierto.** El comprador puede pedir una publicación pausada: la línea se acepta y el saldo baja.
+- **R4. Cerrado por la `005` para el rol de la aplicación; abierto para el dueño y la administración.** El comprador borraba un pedido entregado: `comprador_pedidos` es `FOR ALL`, el rol tenía `DELETE` y el `ON DELETE CASCADE` hacia `detalle_pedido` dispara `tg_liberar_stock_detalle` (`integrity.sql:8-23`), que devuelve el stock de las líneas. La máquina de estados solo cubre `INSERT OR UPDATE OF estado` y solo lo frenaban los pagos o los envíos por clave foránea. Medido: saldo de 6 a 10 con un pedido entregado de 4 unidades. La `005` quita `DELETE` sobre `pedidos` al rol de la aplicación (no existe una política solo de `DELETE`: la `FOR ALL` la necesitan `SELECT`, `INSERT` y `UPDATE`, y sin el privilegio la orden se rechaza antes de evaluarla). El dueño de las tablas y `agroconnect_admin` conservan `DELETE`, y su cascada sigue devolviendo el stock de un pedido que ya no está pendiente: es mantenimiento deliberado y lo acota el contrato de §5.2, no esta actualización.
+- **R5. Cerrado por la `005`, salvo para quien apague el disparador.** El comprador agregaba líneas a pedidos que no estaban pendientes: `comprador_detalle_insertar` (`001:44-46`) solo comprueba que el pedido sea suyo. En un pedido cancelado la línea reservaba stock que nadie liberaba (saldo de 10 a 7, línea con `stock_liberado = FALSE`); en uno entregado el total pasó de 18.000 a 54.000. La `005` agrega `tg_exigir_pedido_pendiente`: insertar, cambiar o quitar líneas exige pedido pendiente; borrar una línea ya liberada no mueve stock y se permite, y `stock_liberado` queda fuera porque lo marca la cancelación. El disparador bloquea la fila del pedido (`FOR NO KEY UPDATE`) y con dos sesiones se comprobó que hace falta: con el bloqueo la cancelación esperó 2,1 s a la inserción y el saldo quedó en 100 con 0 líneas sin liberar; sin él la línea llegó a un pedido ya cancelado y el saldo quedó en 95.
+- **R6. Abierto.** Cuando el `UPDATE` de `apply_entity_sync` viola cualquier restricción, la excepción deshace también el evento y el cliente reintenta sin fin. La `006` cierra el caso de un pedido sin líneas; queda el resto, por ejemplo `{"precio": -5}` sobre una publicación (`publicaciones_precio_check`, SQLSTATE 23514), reproducido con `agroconnect_app`.
 
 ## 3. Drivers de decisión
 
@@ -114,12 +125,12 @@ Las pruebas viven en `database/commercial/pruebas/` y `ejecutar.sh` las corre so
 
 - Una identidad: las tablas comerciales apuntan a `users(id)` con una FK real.
 - Un historial de migraciones y una sola herramienta (`ADR-009`), con el CI que ya existe.
-- Lo ya construido sobre el SQL comercial (actualizaciones `001` a `004`, 128 comprobaciones nuevas y 71 históricas) se traslada a las migraciones de cada módulo con cambios de tipo y de schema, y con sus pruebas.
+- Lo ya construido sobre el SQL comercial (actualizaciones `001` a `006`, 226 comprobaciones nuevas y 71 históricas, las líneas `OK` de las 148 que imprime esa suite; §2.3) se traslada a las migraciones de cada módulo con cambios de tipo y de schema, y con sus pruebas.
 - No hay datos que convertir: ADR-026 registró 0 tablas de pedidos, stock o envíos en el MVP (`ADR-026:20`).
 
 **En contra**
 
-- Es el paso más grande: 26 tablas, 15 funciones `SECURITY DEFINER` (12 antes de las actualizaciones `002` a `004`) con `search_path = public` fijo y 25 políticas pasan a migraciones escritas a mano.
+- Es el paso más grande: 26 tablas, 16 funciones `SECURITY DEFINER` (12 antes de las actualizaciones `002` a `006`) con `search_path = public` fijo y 25 políticas pasan a migraciones escritas a mano.
 - Prisma no representa funciones, disparadores ni políticas: la corrección de esas piezas depende de pruebas SQL y no del compilador.
 - Durante la transición conviven `database/commercial` y las migraciones.
 
@@ -162,7 +173,7 @@ Esfuerzo, como estimación del autor y no como compromiso: S menos de media jorn
 | 3 | Contrato único de roles con `FORCE ROW LEVEL SECURITY` | Ninguno | M |
 | 4 | `search_path` por rol y una prueba de CI con `schema=agroconnect` | 3 | M |
 | 5 | `rls_current_user()` a UUID, con `SET LOCAL` dentro de `$transaction` | 1 | M |
-| 6 | Triggers de precio y de estados antes de exponer pedidos | Lo hecho no depende de ningún paso. R1 con 3, R2 con 5, R3 sin dependencias | M (lo que falta) |
+| 6 | Triggers de precio y de estados antes de exponer pedidos | Lo hecho no depende de ningún paso. R2 con 5; R3 y R6 sin dependencias; R4 para el dueño y la administración con 3 | M (lo que falta) |
 | 7 | Validadores de MongoDB a UUID, cuando cierre SCRUM-23 | 1 | S |
 | 8 | Diccionario de datos generado desde Prisma | Ninguno | M |
 
@@ -177,7 +188,7 @@ Orden recomendado: 3 y 4 primero, porque no tocan datos y destraban el CI. Despu
 - recrea las funciones con `search_path = agroconnect, pg_temp` (hoy fijan `public`);
 - documenta con `COMMENT ON` sus tablas, funciones, disparadores y políticas, para el paso 8.
 
-El orden por módulo empieza con pedidos (M07). Pedidos ya tiene las reglas de precio, estados y stock, el protocolo de sincronización y 199 comprobaciones SQL. ADR-031 §5.3 nombra además inventario (M04) y logística (M06). `database/commercial/` queda como diseño de referencia, con un aviso por módulo ya migrado. Las pruebas de `database/commercial/pruebas/` pasan a ser las de la migración de pedidos.
+El orden por módulo empieza con pedidos (M07). Pedidos ya tiene las reglas de precio, estados, stock y escritura, el protocolo de sincronización y 297 comprobaciones SQL (226 nuevas y 71 históricas). ADR-031 §5.3 nombra además inventario (M04) y logística (M06). `database/commercial/` queda como diseño de referencia, con un aviso por módulo ya migrado. Las pruebas de `database/commercial/pruebas/` pasan a ser las de la migración de pedidos.
 
 **Paso 3. Contrato único de roles.** Ver §5.2.
 
@@ -185,11 +196,14 @@ El orden por módulo empieza con pedidos (M07). Pedidos ya tiene las reglas de p
 
 **Paso 5. `rls_current_user()` a UUID.** Hoy devuelve BIGINT (`security-rls-fix.sql:2-8`). Pasa a UUID y a NULL cuando el valor no es un UUID: la política no ve filas en lugar de fallar con un error de conversión. La API fija la identidad con `set_config('app.current_user_id', $1, true)` como primera sentencia de una `$transaction` y corre las consultas del caso de uso dentro de esa misma transacción; la documentación de Prisma muestra el mismo patrón. Se prohíbe `set_config(…, false)`, que se filtra entre peticiones de una conexión del pool (§2.2, fila 10). El código va en `infrastructure/repositories`, la única capa donde la regla `arch:check` permite el cliente Prisma. La API ya usa `$transaction` (`PrismaUserRepository.ts:93,245,367,497,549`).
 
-**Paso 6. Triggers de precio y de estados antes de exponer pedidos.** Hecho en esta rama (§2.3): el servidor fija el precio, solo existen las transiciones de la máquina de estados y la liberación de stock es idempotente. La migración de pedidos lleva ese SQL tal cual (`ADR-027:23` ya exige RLS y pruebas por fila antes de exponer el módulo). Quedan tres cierres, con su propuesta:
+**Paso 6. Triggers de precio y de estados antes de exponer pedidos.** Hecho en esta rama (§2.3): el servidor fija el precio, solo existen las transiciones de la máquina de estados, la liberación de stock es idempotente, el comprador ya no borra pedidos ni escribe el total y las líneas solo cambian con el pedido pendiente (`005`), y la sincronización responde con un código, sin perder el evento, cuando un pedido sin líneas intenta pasar a aceptado (`006`). La migración de pedidos lleva ese SQL tal cual (`ADR-027:23` ya exige RLS y pruebas por fila antes de exponer el módulo). Quedan estos cierres, con su propuesta (R1, R4 para el rol de la aplicación y R5 ya los cerró la `005`):
 
-- **R1, `pedidos.total`.** Quitar `UPDATE` general al rol de la aplicación y conceder solo `UPDATE (estado, direccion_entrega)`. Se probó sobre el esquema final: cambiar la dirección funciona (el disparador de versión sigue actualizando `sync_version`), `apply_entity_sync` cancela un pedido y el disparador devuelve el stock, y `UPDATE pedidos SET total = 0` falla con «permission denied for table pedidos».
+- **R1, `pedidos.total`.** Hecho en la `005`: se quitó `UPDATE` general al rol de la aplicación y se concedió solo `UPDATE (estado, direccion_entrega)`. Sobre el esquema final, cambiar la dirección funciona (el disparador de versión sigue actualizando `sync_version`), `apply_entity_sync` cancela un pedido y el disparador devuelve el stock, y `UPDATE pedidos SET total = 0` falla con «permission denied for table pedidos».
 - **R2, quién ejecuta cada transición.** La secuencia de la máquina ya está; falta el actor. Las transiciones pasan por una función `SECURITY DEFINER` que compare el usuario de la sesión con el comprador, el productor o el transportista del pedido. Qué actor puede cada transición es una decisión de producto, que este ADR no toma.
 - **R3, publicación pausada.** Rechazar líneas sobre publicaciones que no estén `activo` en `fn_validar_stock_pedido`. Cambia una función existente y exige su propia prueba.
+- **R4, borrar pedidos.** Hecho para el rol de la aplicación en la `005`. Para el dueño y la administración, el contrato de §5.2 deja el borrado de pedidos que ya no están pendientes en manos de quien migra o mantiene; si el equipo quiere que ni ellos devuelvan stock al borrar un pedido entregado, la propuesta es un disparador `BEFORE DELETE` sobre `pedidos` que lo rechace salvo estado `pendiente` o `cancelado`, con las cargas de historial apagándolo como los demás.
+- **R5, líneas en pedidos no pendientes.** Hecho en la `005`. Bajo `FORCE` el disparador debe correr con el rol de funciones (§5.2, regla 2): con un dueño sin `BYPASSRLS` no ve el pedido. Se probó con un rol temporal: `INSERT` y `UPDATE` de líneas se rechazan (la guarda falla cerrada, con el código de la clave foránea) y un `DELETE` directo de una línea pasaría, porque una fila ausente no se distingue de la cascada de borrar el pedido. La suite `005` corriendo con `FORCE` en CI es la comprobación.
+- **R6, violaciones de restricción en `apply_entity_sync`.** Rodear el `UPDATE` con un bloque `EXCEPTION` que capture la clase 23 (restricciones de integridad), marque el evento con `status = 'error'` y responda un código. Cambia una función existente y exige su propia prueba.
 
 **Paso 7. MongoDB.** Los validadores aceptan `id_usuario` como `long` o `int` (`database/commercial/mongo-init.js:35,166`) y el conciliador escribe `NumberLong` con `COALESCE(id_usuario, 0)` (`reconciliar-sync.sh:38,64`). SCRUM-23 está «En revisión» (consultado el 2026-12-06) y decide si MongoDB se usa. Si no se usa, este paso se cancela. Si se usa: `id_usuario` pasa a texto con patrón UUID, los eventos sin usuario llevan `null` en vez de `0`, y se hace antes de que haya datos reales en MongoDB. `id_entidad` sigue como `long` mientras las claves de las entidades comerciales sigan en BIGINT.
 
@@ -233,7 +247,7 @@ El SQL de referencia, validado con conexiones reales de cada rol, está en el An
 
 - La pregunta «¿quién es el comprador de este pedido?» tiene respuesta en la base, con una FK a `users`.
 - Un olvido de política deja de ser un acceso total: `FORCE` obliga también al dueño.
-- Precio, estados y stock de pedidos tienen reglas en la base y 128 comprobaciones que fallan sin ellas, reutilizables como prueba de la migración.
+- Precio, estados, stock y escritura de pedidos tienen reglas en la base y 226 comprobaciones que fallan sin ellas, reutilizables como prueba de la migración.
 - Las cifras de modelos, migraciones y tablas se generan y no se escriben a mano.
 
 ### Negativas
@@ -247,20 +261,21 @@ El SQL de referencia, validado con conexiones reales de cada rol, está en el An
 
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
-| `FORCE` aplicado sin mover las funciones rompe precio, estados y stock (§2.2, fila 3) | Alto | Funciones con `agroconnect_definer` y la suite `002` a `004` corriendo con `FORCE` en CI |
+| `FORCE` aplicado sin mover las funciones rompe precio, estados y stock (§2.2, fila 3) y hace que la guarda de líneas de la `005` no vea el pedido: rechaza las altas y los cambios de líneas y deja pasar el borrado directo | Alto | Funciones con `agroconnect_definer` y la suite `002` a `006` corriendo con `FORCE` en CI |
 | El servidor de producción no permite `BYPASSRLS` | Medio | Alternativa con política permisiva por tabla, probada. Decidirlo antes de la migración de pedidos |
 | `prisma migrate deploy` falla con el migrador sin `CREATE` sobre la base | Medio | Probar `migrate deploy` con el contrato del anexo antes de tocar producción; si emite `CREATE SCHEMA IF NOT EXISTS`, conceder `CREATE` sobre la base solo al migrador |
 | El respaldo falla por RLS (§2.2, fila 7) | Alto | Rol `agroconnect_backup` con `BYPASSRLS` y simulacro de restauración según ADR-028 |
 | La identidad de un usuario se filtra a otra petición por la conexión del pool | Alto | Solo `set_config(…, true)` dentro de `$transaction`; prueba con dos peticiones intercaladas |
 | `prisma migrate dev` propone cambios sobre lo que Prisma no representa | Medio | Migraciones escritas a mano, `prisma migrate status` limpio en CI y regla de no usar `migrate dev` para generarlas |
 | Funciones con `search_path = public` fijo en un schema `agroconnect` | Medio | Recrearlas con el schema nuevo en la migración; trabajo de CI con `schema=agroconnect` |
-| Los huecos R1 a R3 llegan a una API expuesta | Alto | Son condición de salida del paso 6, antes de exponer pedidos |
+| Los huecos R2, R3 y R6 llegan a una API expuesta (R1, R4 y R5 los cerró la `005` para el rol de la aplicación) | Alto | Son condición de salida del paso 6, antes de exponer pedidos |
+| El dueño de las tablas apaga un freno que vive en un disparador (el de `TRUNCATE` sobre `audit_events`, los de pedidos) o borra un pedido entregado, y el RLS sin `FORCE` no le aplica | Medio | Contrato de §5.2: dueño sin LOGIN, API sin DDL ni `TRUNCATE`, `FORCE` en toda tabla con RLS; las cargas que apagan disparadores quedan documentadas en `database/commercial/README.md` |
 | SCRUM-23 descarta MongoDB | Bajo | El paso 7 se cancela; ninguna otra pieza depende de él |
 | El PR #127 cambia la numeración o el texto de ADR-031 | Bajo | Este ADR cita ADR-031 como propuesta; se ajustan los enlaces al aceptar |
 
 ## 8. Criterios de salida
 
-Los valores «hoy» se midieron sobre el esquema comercial con las actualizaciones `001` a `004` en PostgreSQL 16.4. Las consultas están en §9.
+Los valores «hoy» se midieron sobre el esquema comercial con las actualizaciones `001` a `006` en PostgreSQL 16.4. Las consultas están en §9.
 
 | Paso | Control | Hoy | Meta |
 |---|---|---|---|
@@ -268,7 +283,7 @@ Los valores «hoy» se midieron sobre el esquema comercial con las actualizacion
 | 2 | `npx prisma migrate status` sobre una base nueva con `schema=agroconnect` | Sin migraciones comerciales | Limpio, con las migraciones del módulo |
 | 2 | C4. Tablas con dueño distinto de `agroconnect_owner` | 26 | 0 |
 | 3 | C1. Tablas con RLS y sin `FORCE` | 11 | 0 |
-| 3 | C2. Funciones `SECURITY DEFINER` con dueño distinto de `agroconnect_definer` | 15 (12 antes de `002` a `004`) | 0 |
+| 3 | C2. Funciones `SECURITY DEFINER` con dueño distinto de `agroconnect_definer` | 16 (12 antes de `002` a `006`) | 0 |
 | 3 | C3. Funciones `SECURITY DEFINER` sin `search_path` fijo | 0 | 0 |
 | 3 | C6. Atributos de la cuenta de la API (superusuario, `BYPASSRLS`, `CREATEROLE`, `CREATEDB`) | No existe la cuenta | 0 |
 | 3 | C7. Entradas de `pg_default_acl` | 0 | 4 o más |
@@ -276,7 +291,7 @@ Los valores «hoy» se midieron sobre el esquema comercial con las actualizacion
 | 4 | Suite del API contra `schema=agroconnect` con los roles del contrato | No se ejecuta | Verde |
 | 4 | La sonda de disponibilidad lee una tabla con la cuenta de la API | `SELECT 1` | Una tabla real |
 | 5 | Dos peticiones intercaladas sobre la misma conexión | Sin prueba | Cada una ve solo sus filas; un valor que no es UUID ve 0 |
-| 6 | Pruebas `002` a `004` en `ejecutar.sh` | 128 OK en verde | 128 OK y las de R1 a R3, también con `FORCE` |
+| 6 | Pruebas `002` a `006` en `ejecutar.sh` | 226 OK en verde | 226 OK y las de R2, R3 y R6, también con `FORCE` |
 | 7 | `id_usuario` en los validadores de MongoDB | `long` o `int` | Texto con patrón UUID (si SCRUM-23 mantiene MongoDB) |
 | 8 | `docs/diccionario-datos.md --check` en CI | No existe | Verde; modelos y migraciones leídos del repositorio |
 
@@ -328,7 +343,7 @@ Con el esquema comercial en `public` (hoy), cambiar `agroconnect` por `public` e
 ## 10. Evidencia
 
 - **Código verificado (commit `c3d7538`):** `apps/api/prisma/schema.prisma`, `apps/api/prisma/seed.ts`, `apps/api/prisma/databaseUrl.ts`, `apps/api/src/prisma/prisma.service.ts`, `apps/api/src/health/health.controller.ts`, `PrismaPlotRepository.ts`, `PrismaUserRepository.ts`, `database/commercial/` (`schema.sql`, `security*.sql`, `integrity.sql`, `sync.sql`, `mongo-init.js`, `reconciliar-sync.sh`, `actualizaciones/001`), `docs/evidencias/2026-11-30/`, `render.yaml`, `.github/workflows/ci.yml`, `docs/runbook-despliegue-postgres.md`, `docs/plan-migracion-supabase-docker-2026-11-27.md`.
-- **Reglas de pedidos y sus pruebas:** `database/commercial/actualizaciones/002_precio_unitario_desde_publicacion.sql`, `003_maquina_de_estados.sql` y `004_liberacion_idempotente_de_stock.sql`, con `database/commercial/pruebas/` (20, 75 y 33 comprobaciones). Respaldo de la máquina de estados: RF-07 y CU-07 (`docs/actividades/entregables/02-rf-ecommerce.md:157-176`, `03-cu-ecommerce.md:222-248`). La concurrencia de la liberación se comprobó con dos sesiones: la segunda esperó unos 2 s el bloqueo de la primera, liberó 0 líneas y el saldo quedó en 10.
+- **Reglas de pedidos y sus pruebas:** `database/commercial/actualizaciones/002_precio_unitario_desde_publicacion.sql`, `003_maquina_de_estados.sql`, `004_liberacion_idempotente_de_stock.sql`, `005_escritura_acotada_de_pedidos.sql` y `006_sincronizacion_de_pedidos_sin_lineas.sql`, con `database/commercial/pruebas/` (20, 75, 33, 78 y 20 comprobaciones). Respaldo de la máquina de estados: RF-07 y CU-07 (`docs/actividades/entregables/02-rf-ecommerce.md:157-176`, `03-cu-ecommerce.md:222-248`). La concurrencia de la liberación se comprobó con dos sesiones: la segunda esperó unos 2 s el bloqueo de la primera, liberó 0 líneas y el saldo quedó en 10. La de la `005`, agregar una línea contra cancelar el mismo pedido, también con dos sesiones y un disparador temporal que duerme 3 s tras la reserva: con el bloqueo, la cancelación esperó 2,1 s, quedaron 2 líneas liberadas y el saldo en 100; con la guarda sin el bloqueo, la cancelación terminó en 0,1 s y quedó una línea sin liberar con el saldo en 95.
 - **Verificaciones del 2026-12-06 en PostgreSQL 16.4 (PostGIS 3.4.3)**, con roles temporales que se borraron al terminar: §2.2 filas 1 a 11; la propuesta de R1; el contrato de roles completo con conexiones reales del migrador, la API, el respaldo y un rol cualquiera (Anexo A, texto idéntico al ejecutado); y las consultas C1 a C7.
 - **Documentación externa:** PostgreSQL 16 (`CREATE TRIGGER`, columnas generadas, `ALTER TABLE … FORCE ROW LEVEL SECURITY`, `ALTER DEFAULT PRIVILEGES`) y Prisma (`set_config` dentro de una transacción; `@@schema` estable desde Prisma ORM 6.13), consultadas el 2026-12-06.
 - **Jira:** SCRUM-23 «Documentar la decisión técnica sobre PostgreSQL/PostGIS y justificar el uso futuro o no uso de MongoDB», estado «En revisión» (2026-12-06).
