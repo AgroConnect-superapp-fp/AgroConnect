@@ -203,6 +203,9 @@ describe.each(VARIANTS)('funciones del catálogo %s', (_variant, load) => {
       // Una Response construida en el SW expone todas sus cabeceras a la página: así
       // el cliente distingue lo guardado de una respuesta actual de la API.
       expect(served?.headers.get('x-agroconnect-from-cache')).toBe('1');
+      expect(served?.headers.get('Access-Control-Expose-Headers')).toBe(
+        'x-agroconnect-from-cache'
+      );
       expect(served).not.toBe(cachedResponse);
       expect(served?.status).toBe(200);
       expect(served?.statusText).toBe('OK');
@@ -212,6 +215,23 @@ describe.each(VARIANTS)('funciones del catálogo %s', (_variant, load) => {
         success: true,
         data: [{ id: 'p1' }],
       });
+    });
+
+    it('suma la marca a lo que la respuesta guardada ya exponía por CORS', async () => {
+      const stamped = await fns.cacheWillUpdate({
+        response: new Response('{}', {
+          status: 200,
+          headers: { 'Access-Control-Expose-Headers': 'x-correlation-id' },
+        }),
+      });
+
+      const served = await fns.cachedResponseWillBeUsed({
+        cachedResponse: stamped as Response,
+      });
+
+      expect(served?.headers.get('Access-Control-Expose-Headers')).toBe(
+        'x-correlation-id, x-agroconnect-from-cache'
+      );
     });
 
     it('no marca lo que descarta: sin respuesta no hay cabecera que inventar', async () => {

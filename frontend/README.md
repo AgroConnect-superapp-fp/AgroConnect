@@ -106,11 +106,12 @@ src/
 - **Lectura sin conexión (etapa 1)**: solo `GET /api/v1/products` (lista pública) con
   `NetworkFirst`: espera 4 s a la red y, si falla o tarda, responde lo último guardado.
   Esa respuesta sale del service worker como una `Response` nueva con la cabecera
-  `x-agroconnect-from-cache: 1`; la que llega de la red no la lleva. Vigencia máxima de
-  24 h, sellada con una cabecera propia porque `Date` no es legible en respuestas CORS.
-  Nunca se guardan `/auth`, `/profile`, `/plots`, `/admin`,
-  `/products/pending` ni `/products/:id` (llevan `Cache-Control: no-store` o son
-  privados). Sin cola de escritura: queda como etapa 2 del backlog.
+  `x-agroconnect-from-cache: 1` (también listada en `Access-Control-Expose-Headers`);
+  la que llega de la red no la lleva. Vigencia máxima de 24 h, sellada con una
+  cabecera propia porque `Date` no es legible en respuestas CORS. Nunca se guardan
+  `/auth`, `/profile`, `/plots`, `/admin`, `/products/pending` ni `/products/:id`
+  (llevan `Cache-Control: no-store` o son privados). Sin cola de escritura: queda como
+  etapa 2 del backlog.
 - **Interfaz**: `useOnlineStatus` y el aviso «Sin conexión». El catálogo se marca como
   «datos guardados» cuando hay una lista en pantalla y, o bien la última actualización
   falló (la API respondió con error, o no respondió en 5 s y el service worker no tenía

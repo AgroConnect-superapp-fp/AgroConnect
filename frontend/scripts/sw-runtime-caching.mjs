@@ -50,9 +50,11 @@ export const isCatalogRequest = ({ url }) => url.pathname === '/api/v1/products'
  * Con `NetworkFirst` el respaldo también responde cuando la red tarda más de
  * `PRODUCTS_NETWORK_TIMEOUT_SECONDS`, aunque `navigator.onLine` sea `true`: la
  * página recibiría un 200 indistinguible de una respuesta actual. Por eso lo que
- * sale de la caché viaja en una `Response` nueva con `x-agroconnect-from-cache: 1`
- * (una `Response` construida en el SW expone todas sus cabeceras a la página). La
- * respuesta de la red nunca pasa por aquí y llega sin la marca.
+ * sale de la caché viaja en una `Response` nueva con `x-agroconnect-from-cache: 1`,
+ * que se expone a la página (una `Response` construida en el SW expone todas sus
+ * cabeceras y, por si el navegador aplica el filtro CORS, se añade a
+ * `Access-Control-Expose-Headers`). La respuesta de la red nunca pasa por aquí y
+ * llega sin la marca.
  */
 export const catalogFreshnessPlugin = {
   // Propiedades con función de flecha (no métodos): `toString()` de un método
@@ -86,6 +88,10 @@ export const catalogFreshnessPlugin = {
 
     const headers = new Headers(cachedResponse.headers);
     headers.set('x-agroconnect-from-cache', '1');
+    // Fetch aplica el filtro CORS a una respuesta construida con `new Response`
+    // según sus propias `Access-Control-Expose-Headers` cuando la API es de otro
+    // origen. Algunos navegadores no la filtran; exponer la marca cubre a los que sí.
+    headers.append('Access-Control-Expose-Headers', 'x-agroconnect-from-cache');
 
     return new Response(await cachedResponse.blob(), {
       status: cachedResponse.status,
