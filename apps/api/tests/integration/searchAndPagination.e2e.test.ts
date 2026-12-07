@@ -5,6 +5,7 @@ import { PrismaClient } from '../../src/generated/prisma/client';
 import { PrismaPlotRepository } from '../../src/modules/geography/infrastructure/repositories/PrismaPlotRepository';
 import { PrismaProductRepository } from '../../src/modules/marketplace/infrastructure/repositories/PrismaProductRepository';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { closePrismaService } from '../helpers/closePrismaService';
 
 /**
  * E8: paginación con desempate por `id` y búsqueda `ILIKE '%x%'` con índices
@@ -67,7 +68,7 @@ describe('E8: paginación estable y búsqueda indexada (integración)', () => {
     await prisma.product.deleteMany({ where: { owner: marker } });
     await prisma.$executeRaw`DELETE FROM plots WHERE farmer_id = ${farmerId}::uuid`;
     await prisma.user.deleteMany({ where: { email } });
-    await prisma.onModuleDestroy();
+    await closePrismaService(prisma);
   });
 
   describe('productos', () => {

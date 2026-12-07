@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PurgeExpiredTokensUseCase } from '../../src/modules/identity/application/use-cases/PurgeExpiredTokensUseCase';
 import { PrismaExpiredTokenPurger } from '../../src/modules/identity/infrastructure/repositories/PrismaExpiredTokenPurger';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { closePrismaService } from '../helpers/closePrismaService';
 
 /**
  * E4: la purga de tokens vencidos contra PostgreSQL real.
@@ -99,7 +100,7 @@ describe('Purga de tokens vencidos (integración, E4)', () => {
 
   afterAll(async () => {
     await removeFixtures();
-    await prisma.onModuleDestroy();
+    await closePrismaService(prisma);
   });
 
   describe('qué conserva y qué borra', () => {
