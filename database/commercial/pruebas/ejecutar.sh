@@ -178,6 +178,7 @@ intentar 002 "requiere la 001" "sin la 001, la 002 se rechaza"
 intentar 003 "requiere la 002" "sin la 001 ni la 002, la 003 se rechaza"
 intentar 004 "requiere la 003" "sin la 001 ni la 003, la 004 se rechaza"
 intentar 005 "requiere la 004" "sin ninguna actualización, la 005 se rechaza"
+intentar 006 "requiere la 005" "sin ninguna actualización, la 006 se rechaza"
 aplicar_numero 001
 intentar 001 "ya está aplicada" "la 001 repetida se rechaza"
 intentar 003 "requiere la 002" "sin la 002, la 003 se rechaza"
@@ -189,10 +190,12 @@ intentar 004 "requiere la 003" "con la 002 pero sin la 003, la 004 se rechaza"
 aplicar_numero 003
 intentar 005 "requiere la 004" "con la 003 pero sin la 004, la 005 se rechaza"
 aplicar_numero 004
+intentar 006 "requiere la 005" "con la 004 pero sin la 005, la 006 se rechaza"
 aplicar_numero 005
-for n in 001 002 003 004 005; do intentar "$n" "ya está aplicada" "la $n repetida se rechaza con todas aplicadas"; done
-if [ "$(version_actual)" -eq 5 ]; then
-  printf '%-6s%s\n' OK "los intentos rechazados no cambiaron la base (sigue en la versión 5)"
+aplicar_numero 006
+for n in 001 002 003 004 005 006; do intentar "$n" "ya está aplicada" "la $n repetida se rechaza con todas aplicadas"; done
+if [ "$(version_actual)" -eq 6 ]; then
+  printf '%-6s%s\n' OK "los intentos rechazados no cambiaron la base (sigue en la versión 6)"
 else
   printf '%-6s%s\n' FALLA "la base quedó en la versión $(version_actual) tras los rechazos"
   TOTAL_FALLAS=$((TOTAL_FALLAS + 1))
