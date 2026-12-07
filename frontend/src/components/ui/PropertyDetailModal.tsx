@@ -9,11 +9,13 @@
  * - Dynamic gallery title based on property type (Spanish grammatical gender)
  * - Closes via: Escape key OR explicit close button
  * - Locked backdrop: clicking outside does NOT close the modal
+ * - Focus management: focus moves to the title on open, Tab stays inside the
+ *   dialog, and focus and page scroll are restored on close
  *
  * @see https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
  */
 
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import type { Property, PropertyImage } from '../../types/property';
 import { getCropInfo, getCertificationInfo } from '../../types/property';
 import { getCropFallbackImage } from '../../data/fallbackImages';
@@ -23,6 +25,53 @@ import { updateProductImages } from '../../services/productsApi';
 import { ApiError } from '../../services/apiClient';
 import { ImageGallery } from './ImageGallery';
 import { ImageUpload } from './ImageUpload';
+
+/** Lo que recibe el foco con Tab dentro del diálogo. */
+const TABBABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function tabbablesIn(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(
+    (element) => {
+      const { display, visibility } = getComputedStyle(element);
+      return (
+        element.closest('[aria-hidden="true"]') === null &&
+        display !== 'none' &&
+        visibility !== 'hidden'
+      );
+    }
+  );
+}
+
+/**
+ * Mantiene Tab y Mayús+Tab dentro del diálogo: `aria-modal` oculta el fondo a los
+ * lectores de pantalla, pero el teclado seguiría llegando a la página de atrás.
+ *
+ * Solo interviene al llegar a un extremo o si el foco no está en un elemento
+ * enfocable del diálogo (por ejemplo, en el título que se enfoca al abrir). En el
+ * resto de casos el navegador mueve el foco como siempre. El botón de cerrar
+ * siempre existe, así que hay al menos un elemento al que volver.
+ */
+function keepTabInside(event: KeyboardEvent, dialog: HTMLElement): void {
+  const tabbables = tabbablesIn(dialog);
+  const position = tabbables.findIndex((element) => element === document.activeElement);
+  const lastPosition = tabbables.length - 1;
+
+  const leavesDialog = event.shiftKey
+    ? position <= 0
+    : position === -1 || position === lastPosition;
+
+  if (leavesDialog) {
+    event.preventDefault();
+    tabbables[event.shiftKey ? lastPosition : 0]?.focus();
+  }
+}
 
 interface PropertyDetailModalProps {
   property: Property;
@@ -40,6 +89,8 @@ export function PropertyDetailModal({
   onPropertyUpdated,
 }: PropertyDetailModalProps): React.ReactElement {
   const { usuario, isDemo } = useAuth();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [savingImages, setSavingImages] = useState(false);
   // El API exige sesión y rol (productor propietario o administrador). El
@@ -98,11 +149,13 @@ export function PropertyDetailModal({
     ]
   );
 
-  // Close on Escape key press (WCAG accessibility requirement)
+  // Close on Escape key press (WCAG accessibility requirement) and keep Tab inside
   const handleKeyDown = useCallback(
     (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         onClose();
+      } else if (event.key === 'Tab' && dialogRef.current) {
+        keepTabInside(event, dialogRef.current);
       }
     },
     [onClose]
@@ -110,17 +163,32 @@ export function PropertyDetailModal({
 
   useEffect(() => {
     document.addEventListener('keydown', handleKeyDown);
-    // Prevent body scroll while modal is open
+
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [handleKeyDown]);
+
+  // Al abrir: guarda el foco y el `overflow` de la página, bloquea el scroll y lleva
+  // el foco al título. Al cerrar los devuelve. Sin dependencias a propósito: si el
+  // padre cambia `onClose` o la propiedad (p. ej. tras guardar fotos), el foco no
+  // debe volver al título.
+  useEffect(() => {
+    const opener = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+
     document.body.style.overflow = 'hidden';
+    titleRef.current?.focus();
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'auto';
+      document.body.style.overflow = previousOverflow;
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus();
+      }
     };
-  }, [handleKeyDown]);
+  }, []);
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999] p-4 backdrop-blur-sm animate-[fadeIn_0.3s_ease-out]"
       role="dialog"
       aria-modal="true"
@@ -204,8 +272,10 @@ export function PropertyDetailModal({
               </div>
               <div>
                 <h2
+                  ref={titleRef}
                   id="modal-property-title"
-                  className="text-2xl font-bold text-agro-green leading-tight"
+                  tabIndex={-1}
+                  className="text-2xl font-bold text-agro-green leading-tight focus:outline-none"
                 >
                   {property.name}
                 </h2>

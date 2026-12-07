@@ -270,11 +270,11 @@ describe('PropertyDetailModal: detalle', () => {
     expect(screen.getByText(`📈 ${productivity}%`).className).toContain(expectedClass);
   });
 
-  it('bloquea el scroll de la página mientras está abierto y lo libera al cerrar', () => {
+  it('bloquea el scroll de la página mientras está abierto y restaura el valor previo al cerrar', () => {
     renderModal(property());
     expect(document.body.style.overflow).toBe('hidden');
 
     cleanup();
-    expect(document.body.style.overflow).toBe('auto');
+    expect(document.body.style.overflow).toBe('');
   });
 });
