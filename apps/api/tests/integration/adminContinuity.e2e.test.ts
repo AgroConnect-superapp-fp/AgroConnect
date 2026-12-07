@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { PrismaUserRepository } from '../../src/modules/identity/infrastructure/repositories/PrismaUserRepository';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { closePrismaService } from '../helpers/closePrismaService';
 import { registerPayload } from '../helpers/identityE2E';
 
 /**
@@ -85,7 +86,7 @@ describe('Continuidad de la administración con cambios simultáneos (e2e)', () 
   });
 
   afterAll(async () => {
-    await prisma.onModuleDestroy();
+    await closePrismaService(prisma);
   });
 
   /** Crea un administrador activo propio de la prueba y devuelve su id. */
