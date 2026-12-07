@@ -10,7 +10,9 @@
  * (cron del host, tarea programada de la plataforma). Es idempotente y seguro
  * de repetir o de ejecutar dos veces a la vez. Registra con Pino cuántas filas
  * borró de cada tabla y termina con código 1 si falla, para que el planificador
- * lo marque como fallido. No imprime tokens ni datos personales.
+ * lo marque como fallido. No imprime tokens, datos personales ni el mensaje de un
+ * error del driver (puede traer usuario, host o base de la conexión): solo su tipo
+ * y su código.
  *
  * Es autónomo a propósito: solo necesita `DATABASE_URL` (y, opcionalmente,
  * `DATABASE_SCHEMA` y `LOG_LEVEL`). No importa `env` de la API, que valida y
@@ -40,10 +42,36 @@ const logger = pino({
   timestamp: pino.stdTimeFunctions.isoTime,
 });
 
+/**
+ * Resumen de un error apto para el log: su tipo y su código, nunca su mensaje.
+ *
+ * El mensaje de un error de `pg` o de Prisma puede incluir datos de conexión
+ * (usuario, host, base) o valores de la consulta (SPEC §8). Es una función local
+ * y mínima a propósito: el script es autónomo y no importa módulos de la API.
+ */
+function summarizeError(error: unknown): { name: string; code?: string } {
+  if (typeof error !== 'object' || error === null) {
+    return { name: typeof error };
+  }
+
+  const constructorName = error.constructor?.name;
+  const name =
+    typeof constructorName === 'string' && constructorName !== '' && constructorName !== 'Object'
+      ? constructorName
+      : 'Error';
+
+  if ('code' in error && (typeof error.code === 'string' || typeof error.code === 'number')) {
+    return { name, code: String(error.code) };
+  }
+  return { name };
+}
+
 async function main(): Promise<void> {
   const connectionString = process.env['DATABASE_URL'];
   if (!connectionString) {
-    throw new Error('DATABASE_URL es obligatoria para purgar los tokens vencidos.');
+    logger.error('DATABASE_URL es obligatoria para purgar los tokens vencidos');
+    process.exitCode = 1;
+    return;
   }
   const schema = process.env['DATABASE_SCHEMA'] ?? 'public';
 
@@ -80,14 +108,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  // El mensaje del error no lleva datos personales: la purga solo maneja
-  // instantes y contadores. Se registra el tipo y el motivo, nunca el objeto.
-  logger.error(
-    {
-      errorType: error instanceof Error ? error.name : 'Unknown',
-      reason: error instanceof Error ? error.message : 'Error desconocido',
-    },
-    'La purga de tokens vencidos falló',
-  );
+  // Solo el tipo y el código: ni el mensaje ni el objeto del error (ver `summarizeError`).
+  logger.error({ error: summarizeError(error) }, 'La purga de tokens vencidos falló');
   process.exitCode = 1;
 });
