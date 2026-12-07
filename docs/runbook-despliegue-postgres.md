@@ -152,25 +152,107 @@ Los refresh tokens y los tokens de recuperación de contraseña y de verificaci�
 de correo caducan pero no se borran solos. `npm run purge:tokens` los elimina por
 lotes (1.000 filas por sentencia, hasta 500 lotes por tabla y corrida) y conserva:
 
-- todo token vigente y todo refresh token de una familia con una sesión activa;
+- todo token vigente;
+- los refresh tokens rotados en los últimos 7 días, aunque su familia siga activa.
+  A los 7 días de la rotación se borran: sin esta regla cada refresh de una sesión
+  activa dejaría una fila para siempre;
 - los refresh tokens revocados hasta 7 días después de su vencimiento: son la
   evidencia para investigar un reuso (robo de sesión). No existe una columna con
-  la fecha de revocación, así que la ventana se cuenta desde el vencimiento.
+  la fecha de revocación, así que esa ventana se cuenta desde el vencimiento.
 
 La aplicación no lo agenda: programa el comando fuera de ella, una vez al día y
 en horas de poco uso. Solo necesita la base (no requiere secretos JWT, SMTP ni
-CORS). Con el cron del host, desde un checkout con dependencias de desarrollo:
+CORS). Cada corrida escribe una línea JSON con `refreshTokens`,
+`passwordResetTokens`, `emailVerificationTokens`, `total`, `batches` y
+`durationMs`, y termina con código 1 si falla; en un fallo el log lleva solo el
+tipo y el código del error, nunca su mensaje (puede nombrar el usuario o el host
+de la conexión). La advertencia «alcanzó el máximo de lotes» indica que quedan
+tokens vencidos: ejecútalo de nuevo. Es seguro repetirlo o ejecutar dos corridas
+a la vez (`FOR UPDATE SKIP LOCKED`).
+
+### 10.1 Rol de base de datos de solo purga
+
+La purga no necesita el rol dueño de la base (`agroconnect_app`). Crea un rol
+aparte que solo pueda leer y borrar en las tres tablas de tokens. Como
+administrador, una sola vez (ajusta el nombre de la base y del schema si difieren
+de `agroconnect`):
+
+```sql
+CREATE ROLE agroconnect_purge LOGIN PASSWORD '<contraseña-larga-generada>'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+GRANT CONNECT ON DATABASE agroconnect TO agroconnect_purge;
+GRANT USAGE ON SCHEMA agroconnect TO agroconnect_purge;
+
+GRANT SELECT, DELETE ON
+  agroconnect.refresh_tokens,
+  agroconnect.password_reset_tokens,
+  agroconnect.email_verification_tokens
+TO agroconnect_purge;
+
+-- `SELECT ... FOR UPDATE SKIP LOCKED` (así dos purgas a la vez no se pisan)
+-- exige además UPDATE sobre al menos una columna de cada tabla. Se concede solo
+-- sobre `creado_en`, que es informativa: no sirve para alargar un token
+-- (`expira_en`) ni para cambiar a quién pertenece.
+GRANT UPDATE (creado_en) ON
+  agroconnect.refresh_tokens,
+  agroconnect.password_reset_tokens,
+  agroconnect.email_verification_tokens
+TO agroconnect_purge;
+```
+
+Con solo `SELECT, DELETE` la purga falla con `permission denied for table
+password_reset_tokens`. Comprobación con un login real de ese rol (la purga
+funciona; lo demás falla):
 
 ```bash
-15 3 * * * cd /srv/agroconnect && DATABASE_URL='<url>' DATABASE_SCHEMA=agroconnect npm run purge:tokens -w @agroconnect/api >> /var/log/agroconnect-purge.log 2>&1
+npm run purge:tokens -w @agroconnect/api   # con la URL del rol: borra lo vencido
+psql "$PURGE_URL" -c 'DELETE FROM agroconnect.users WHERE false'
+# ERROR:  permission denied for table users
+psql "$PURGE_URL" -c "UPDATE agroconnect.refresh_tokens SET expira_en = now() + interval '1 year'"
+# ERROR:  permission denied for table refresh_tokens
+```
+
+### 10.2 La URL de la base no va en línea en el crontab
+
+Un `DATABASE_URL='...'` escrito en la línea del crontab queda a la vista en
+`crontab -l`, en el listado de procesos (`ps`) y en las copias de seguridad del
+crontab. Guarda la URL del rol de purga (una sola línea, con `?schema=agroconnect`
+si usas ese schema) en un archivo de modo 600 que solo lea el usuario del cron, y
+léela desde un script envoltorio. Crea el archivo con un editor, no con `echo` en
+la terminal (quedaría en el historial del shell):
+
+```bash
+install -d -m 700 ~/.config/agroconnect
+umask 077
+"${EDITOR:-nano}" ~/.config/agroconnect/purge-database-url
+chmod 600 ~/.config/agroconnect/purge-database-url
+```
+
+Script envoltorio `/usr/local/bin/agroconnect-purge-tokens` (modo 750):
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+URL_FILE="${HOME}/.config/agroconnect/purge-database-url"
+if [ "$(stat -c '%a' "$URL_FILE")" != "600" ]; then
+  echo "El archivo $URL_FILE debe tener modo 600" >&2
+  exit 1
+fi
+
+DATABASE_URL="$(< "$URL_FILE")"
+export DATABASE_URL
+export DATABASE_SCHEMA=agroconnect
+cd /srv/agroconnect
+exec npm run purge:tokens -w @agroconnect/api
+```
+
+El crontab solo llama al script, sin ningún valor secreto:
+
+```bash
+15 3 * * * /usr/local/bin/agroconnect-purge-tokens >> /var/log/agroconnect-purge.log 2>&1
 ```
 
 En una plataforma gestionada (por ejemplo, un cron job de Render) usa el mismo
-comando como tarea programada, con `DATABASE_URL` y `DATABASE_SCHEMA` como
-variables de esa tarea.
-
-Cada corrida escribe una línea JSON con `refreshTokens`, `passwordResetTokens`,
-`emailVerificationTokens`, `total`, `batches` y `durationMs`, y termina con
-código 1 si falla. La advertencia «alcanzó el máximo de lotes» indica que quedan
-tokens vencidos: ejecútalo de nuevo. Es seguro repetirlo o ejecutar dos corridas
-a la vez (`FOR UPDATE SKIP LOCKED`).
+comando como tarea programada y guarda `DATABASE_URL` como variable secreta de esa
+tarea, nunca en el comando.
