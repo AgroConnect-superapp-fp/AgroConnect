@@ -28,15 +28,17 @@ function buildSut() {
   const repository = new InMemoryUserRepository();
   const hasher = new FakePasswordHasher();
   const tokens = new FakeTokenService();
+  const log = { warn: jest.fn(), debug: jest.fn() };
 
   return {
     repository,
     hasher,
     tokens,
+    log,
     register: new RegisterUserUseCase(repository, hasher),
-    login: new LoginUseCase(repository, hasher, tokens),
+    login: new LoginUseCase(repository, hasher, tokens, log),
     refresh: new RefreshTokenUseCase(repository, tokens),
-    logout: new LogoutUseCase(repository, tokens),
+    logout: new LogoutUseCase(repository, tokens, log),
   };
 }
 
@@ -278,6 +280,35 @@ describe('LoginUseCase', () => {
     ).resolves.toBeDefined();
   });
 
+  it('deja constancia (warn) del rehash fallido sin contraseña, hash ni correo (C12)', async () => {
+    const sut = await seedRegisteredUser();
+    sut.hasher.needsRehashResult = true;
+    sut.repository.failUpdatePassword = true;
+    const userId = sut.repository.users[0]?.id;
+
+    await sut.login.execute({ correo: 'maria.lopez@example.com', password: 'Agro2026*' });
+
+    expect(sut.log.warn).toHaveBeenCalledTimes(1);
+    const [datos, mensaje] = sut.log.warn.mock.calls[0] as [Record<string, unknown>, string];
+    expect(mensaje).toBe('No fue posible migrar el hash de la contraseña a Argon2id');
+    expect(datos).toEqual({ userId, error: { name: 'Error' } });
+    const serializado = JSON.stringify([datos, mensaje]);
+    expect(serializado).not.toContain('Agro2026*');
+    expect(serializado).not.toContain('hashed:');
+    expect(serializado).not.toContain('maria.lopez@example.com');
+    expect(serializado).not.toContain('fallo simulado');
+  });
+
+  it('no registra nada cuando el rehash no hace falta o termina bien', async () => {
+    const sut = await seedRegisteredUser();
+
+    await sut.login.execute({ correo: 'maria.lopez@example.com', password: 'Agro2026*' });
+    sut.hasher.needsRehashResult = true;
+    await sut.login.execute({ correo: 'maria.lopez@example.com', password: 'Agro2026*' });
+
+    expect(sut.log.warn).not.toHaveBeenCalled();
+  });
+
   it('rechaza credenciales con correo inexistente', async () => {
     const sut = await seedRegisteredUser();
 
@@ -471,10 +502,25 @@ describe('LogoutUseCase', () => {
     expect(stored?.revoked).toBe(true);
   });
 
-  it('es idempotente con tokens inválidos', async () => {
+  it('es idempotente con tokens inválidos y lo registra a nivel debug sin el token (C12)', async () => {
     const sut = buildSut();
 
     await expect(sut.logout.execute({ refreshToken: 'token-invalido' })).resolves.toBeUndefined();
+
+    expect(sut.log.debug).toHaveBeenCalledTimes(1);
+    const [datos, mensaje] = sut.log.debug.mock.calls[0] as [Record<string, unknown>, string];
+    expect(mensaje).toBe('Logout con un refresh token no válido: no hay nada que revocar');
+    expect(datos).toEqual({ error: { name: 'InvalidTokenError', code: 'TOKEN_INVALID' } });
+    expect(JSON.stringify([datos, mensaje])).not.toContain('token-invalido');
+    expect(sut.log.warn).not.toHaveBeenCalled();
+  });
+
+  it('no registra nada cuando el token es válido', async () => {
+    const sut = buildSut();
+
+    await sut.logout.execute({ refreshToken: 'refresh:usuario-1:productor:1' });
+
+    expect(sut.log.debug).not.toHaveBeenCalled();
   });
 
   it('es idempotente con tokens no registrados', async () => {

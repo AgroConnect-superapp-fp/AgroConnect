@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { logger } from '../../src/shared/logger/logger';
 
 /**
  * Prueba e2e del endpoint de salud.
@@ -71,7 +72,77 @@ describe('Health (e2e)', () => {
     });
   });
 
-  it('devuelve el correlation ID en la cabecera x-correlation-id', async () => {    const response = await request(server).get('/health');
+  it('comprueba que plots se resuelve sin calificar y que PostGIS responde (A6)', async () => {
+    const prisma = app.get(PrismaService) as unknown as { $queryRaw: jest.Mock };
+
+    const response = await request(server).get('/health/ready');
+
+    expect(response.status).toBe(200);
+    const sentencias = prisma.$queryRaw.mock.calls.map(([partes]) =>
+      (partes as TemplateStringsArray).join('?').replace(/\s+/g, ' ').trim(),
+    );
+    expect(sentencias).toEqual([
+      'SELECT 1',
+      "SELECT to_regclass('plots') IS NOT NULL AS ok",
+      'SELECT PostGIS_Version()',
+    ]);
+  });
+
+  it.each([
+    [
+      'la tabla plots no se resuelve (DATABASE_SCHEMA o search_path mal)',
+      (prisma: { $queryRaw: jest.Mock }) =>
+        prisma.$queryRaw.mockResolvedValueOnce([{ ok: 1 }]).mockResolvedValueOnce([{ ok: false }]),
+      /plots.*search_path/,
+    ],
+    [
+      'PostGIS no responde',
+      (prisma: { $queryRaw: jest.Mock }) =>
+        prisma.$queryRaw
+          .mockResolvedValueOnce([{ ok: 1 }])
+          .mockResolvedValueOnce([{ ok: true }])
+          .mockRejectedValueOnce(new Error('function postgis_version() does not exist')),
+      /postgis_version/,
+    ],
+  ])(
+    'responde 503 con el cuerpo genérico y deja el motivo solo en el log si %s',
+    async (_caso, preparar, motivo) => {
+      const prisma = app.get(PrismaService) as unknown as { $queryRaw: jest.Mock };
+      preparar(prisma);
+      const registro = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      const response = await request(server).get('/health/ready');
+
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual({
+        status: 'error',
+        service: 'agroconnect-api',
+        database: 'down',
+      });
+      expect(JSON.stringify(response.body)).not.toMatch(/plots|postgis|search_path/i);
+
+      expect(registro).toHaveBeenCalledTimes(1);
+      const [contexto, mensaje] = registro.mock.calls[0] as unknown as [{ err: Error }, string];
+      expect(mensaje).toBe('Readiness: la base de datos no está lista');
+      expect(contexto.err.message).toMatch(motivo);
+      registro.mockRestore();
+    },
+  );
+
+  it('registra el motivo cuando la base no responde (antes el catch no dejaba rastro)', async () => {
+    const prisma = app.get(PrismaService) as unknown as { $queryRaw: jest.Mock };
+    prisma.$queryRaw.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+    const registro = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    const response = await request(server).get('/health/ready');
+
+    expect(response.status).toBe(503);
+    expect(registro).toHaveBeenCalledTimes(1);
+    registro.mockRestore();
+  });
+
+  it('devuelve el correlation ID en la cabecera x-correlation-id', async () => {
+    const response = await request(server).get('/health');
 
     expect(response.headers['x-correlation-id']).toBeDefined();
   });

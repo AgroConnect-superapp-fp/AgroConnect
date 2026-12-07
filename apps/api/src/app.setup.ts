@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { env } from './shared/config/env';
 import { correlationId } from './shared/http/correlation-id.middleware';
+import { logger } from './shared/logger/logger';
 import { requestLogger } from './shared/logger/request-logger.middleware';
 
 /**
@@ -30,6 +31,20 @@ function isPayloadTooLarge(error: unknown): boolean {
     candidate.type === 'entity.too.large' ||
     candidate.status === HttpStatus.PAYLOAD_TOO_LARGE
   );
+}
+
+/**
+ * Detecta el error de body-parser (raw-body) cuando el cliente corta la
+ * conexión antes de terminar de enviar el cuerpo: `type: 'request.aborted'`,
+ * `code: 'ECONNABORTED'`. Es algo cotidiano en redes móviles, no un fallo del
+ * servidor.
+ */
+function isRequestAborted(error: unknown): error is { received?: unknown; expected?: unknown } {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const candidate = error as { type?: unknown; code?: unknown };
+  return candidate.type === 'request.aborted' || candidate.code === 'ECONNABORTED';
 }
 
 /**
@@ -80,10 +95,30 @@ export function configureApp(app: NestExpressApplication): void {
   // defecto de NestJS (100 kB) porque se registra antes de `app.init()`.
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
 
-  // Traduce el error de body-parser a una respuesta 413 con el formato de
-  // error de la API. Sin esto, el error entraría como fallo no controlado y
-  // el cliente recibiría un 500 en lugar de un 413 explicativo.
+  // Traduce los errores del parser de cuerpo:
+  //  - 413: respuesta con el formato de error de la API. Sin esto, el error
+  //    entraría como fallo no controlado y el cliente recibiría un 500 en lugar
+  //    de un 413 explicativo.
+  //  - petición abortada: el cliente ya se fue. No hay a quién explicarle
+  //    nada, así que se cierra la respuesta sin cuerpo y se deja constancia a
+  //    nivel debug. Antes llegaba al filtro global como «Error no controlado»
+  //    (un 500 con log de nivel error por cada conexión móvil que se cortaba).
   app.use((error: unknown, request: Request, response: Response, next: NextFunction) => {
+    if (isRequestAborted(error)) {
+      logger.debug(
+        {
+          correlationId: request.correlationId,
+          received: typeof error.received === 'number' ? error.received : undefined,
+          expected: typeof error.expected === 'number' ? error.expected : undefined,
+        },
+        'La petición fue abortada por el cliente antes de enviar todo el cuerpo',
+      );
+      if (!response.headersSent && !response.writableEnded) {
+        response.status(HttpStatus.BAD_REQUEST).end();
+      }
+      return;
+    }
+
     if (!isPayloadTooLarge(error)) {
       next(error);
       return;
