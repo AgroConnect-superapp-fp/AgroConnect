@@ -12,6 +12,7 @@ import { Password } from '../../domain/value-objects/Password';
 import { Documento } from '../../domain/value-objects/Documento';
 import { Celular } from '../../domain/value-objects/Celular';
 import type { User, PublicUserProfile } from '../../domain/entities/User';
+import { ProducerProfile } from '../../domain/entities/ProducerProfile';
 import { TransporterProfile } from '../../domain/entities/TransporterProfile';
 import type { UserRepository } from '../../domain/interfaces/UserRepository';
 import type { PasswordHasher } from '../../domain/interfaces/PasswordHasher';
@@ -66,6 +67,21 @@ export class RegisterUserUseCase {
     }
 
     const userId = randomUUID();
+
+    if (role.requiresProducerProfile() && input.finca) {
+      // Valida la finca (nombre, vereda y coordenadas dentro de Colombia) antes de
+      // consultar la base: una ubicación fuera del país se rechaza con un 422.
+      ProducerProfile.create({
+        id: randomUUID(),
+        userId,
+        farmName: input.finca.nombre,
+        municipality: input.finca.municipio,
+        village: input.finca.vereda,
+        latitude: input.finca.latitud,
+        longitude: input.finca.longitud,
+      });
+    }
+
     let transporterProfile;
 
     if (role.requiresTransporterProfile() && input.transportista) {

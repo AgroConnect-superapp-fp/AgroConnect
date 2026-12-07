@@ -130,7 +130,7 @@ export class PrismaPlotRepository implements PlotRepository {
       FROM plots
       WHERE farmer_id = ${farmerId}::uuid
         AND deleted_at IS NULL
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, id DESC
       LIMIT ${pagination.limit}
       OFFSET ${pagination.offset}
     `;
@@ -274,11 +274,11 @@ function parseBoundary(raw: string | null, plotId: string): PlotBoundary | null 
 /**
  * Traduce la violación de un CHECK de Postgres a un error de dominio 422.
  *
- * Un polígono auto-intersectado o degenerado lo rechaza la base de datos
- * (`plots_geom_valid_check`, `plots_area_positive_check`,
- * `plots_centroid_colombia_check`). Sin este mapeo el error de Postgres
- * llegaba al filtro global como HTTP 500; con él, el cliente recibe un 422
- * con un mensaje accionable.
+ * Un polígono auto-intersectado, degenerado o fuera de Colombia lo rechaza la
+ * base de datos (`plots_geom_valid_check`, `plots_area_positive_check`,
+ * `plots_centroid_colombia_check`, `plots_geom_colombia_check`). Sin este
+ * mapeo el error de Postgres llegaba al filtro global como HTTP 500; con él,
+ * el cliente recibe un 422 con un mensaje accionable.
  */
 function mapGeometryConstraintError(error: unknown): unknown {
   if (!isCheckConstraintViolation(error)) {
@@ -307,6 +307,14 @@ function mapGeometryConstraintError(error: unknown): unknown {
     return new DomainError(
       'VALIDATION_ERROR',
       'El centroide calculado de la parcela cae fuera del territorio colombiano',
+      422,
+    );
+  }
+
+  if (constraint === 'plots_geom_colombia_check') {
+    return new DomainError(
+      'VALIDATION_ERROR',
+      'El polígono de la parcela debe estar dentro del territorio colombiano',
       422,
     );
   }

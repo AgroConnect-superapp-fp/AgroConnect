@@ -43,9 +43,11 @@ export class PrismaProductRepository implements ProductRepository {
       where.certification = filters.certification;
     }
 
+    // `id` desempata las filas con el mismo `created_at`: sin él, OFFSET/LIMIT
+    // puede repetir u omitir productos entre páginas.
     const rows = await this.prisma.product.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: filters.offset,
       take: filters.limit,
     });

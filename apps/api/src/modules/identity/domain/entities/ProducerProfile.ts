@@ -1,3 +1,4 @@
+import { isWithinColombiaBounds } from '../../../../shared/domain/colombiaBounds';
 import { InvalidDataError } from '../errors/AuthErrors';
 
 export interface ProducerProfileProps {
@@ -38,6 +39,14 @@ export class ProducerProfile {
         longitude > 180
       ) {
         throw new InvalidDataError('Las coordenadas de la finca no son válidas');
+      }
+
+      // El contrato admite ±90/±180, pero la finca debe estar en Colombia: la
+      // base lo exige con un CHECK y aquí se rechaza antes con un 422 claro.
+      if (!isWithinColombiaBounds(latitude, longitude)) {
+        throw new InvalidDataError(
+          'Las coordenadas de la finca deben estar dentro de Colombia (latitud entre -4,2 y 13,3; longitud entre -79 y -66,8)',
+        );
       }
     }
 

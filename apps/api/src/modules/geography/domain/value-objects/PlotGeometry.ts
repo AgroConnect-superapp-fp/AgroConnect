@@ -1,6 +1,7 @@
 // 🏛️ DOMAIN LAYER - Value Objects de la geometría de la parcela
 // (No conoce NestJS, No conoce Prisma, No calcula PostGIS)
 
+import { COLOMBIA_GEO_BOUNDS } from '../../../../shared/domain/colombiaBounds';
 import { DomainError } from '../../../../shared/errors/errors';
 
 /**
@@ -39,15 +40,12 @@ export interface PlotCentroid {
 /**
  * Bounding box de Colombia.
  *
- * Mismo rango que valida el contrato Zod (`plotSchemas.ts`) y que comprueba
- * el CHECK de la base de datos (`ST_Within` con `ST_MakeEnvelope`).
+ * Mismo rango que valida el contrato Zod (`plotSchemas.ts`) y que comprueban
+ * los CHECK de la base de datos (`ST_Covers` con `ST_MakeEnvelope`). La
+ * definición vive en `shared/domain` porque otros módulos (perfil del
+ * productor, marketplace) aplican la misma caja.
  */
-export const COLOMBIA_GEO_BOUNDS = {
-  minLat: -4.2,
-  maxLat: 13.3,
-  minLng: -79,
-  maxLng: -66.8,
-} as const;
+export { COLOMBIA_GEO_BOUNDS };
 
 /** Número mínimo de vértices de un polígono (triángulo mínimo). */
 export const MIN_PLOT_VERTICES = 3;
